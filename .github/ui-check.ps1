@@ -188,6 +188,18 @@ Try-Check 'only the chosen tabs are left' {
   $gone = 'MusicTab', 'SearchTab', 'LaunchTab', 'NotesTab', 'ClipboardTab' | Where-Object { Element $_ }; Key '{ESC}'; @($left).Count -eq 4 -and -not $gone
 }
 
+# Nút Start dùng ảnh riêng: chọn ảnh tài khoản Windows từ menu chuột phải
+Try-Check 'the Start icon can be a personal picture' {
+  $photo = "$dir\avatar.png"; $b = New-Object System.Drawing.Bitmap 300, 200; $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.Clear([System.Drawing.Color]::FromArgb(30, 200, 90)); $g.FillEllipse([System.Drawing.Brushes]::White, 100, 40, 100, 100); $g.Dispose(); $b.Save($photo); $b.Dispose()
+  $users = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  if (-not (Test-Path $users)) { New-Item $users -Force | Out-Null }; Set-ItemProperty $users 'Image1080' $photo
+  Hover-Tile 'Menu Start'; [U]::RightClick(); Start-Sleep 1; Key '{DOWN}'; Key '{ENTER}'; Start-Sleep 1; Leave; Show-Dock; Shot 'avatar'
+  $r = (Tile 'Menu Start').Current.BoundingRectangle
+  $c = [System.Drawing.Color]::FromArgb((Pixel ([int]($r.X + $r.Width * 0.24)) ([int]($r.Y + $r.Height * 0.62)))); Write-Host "INFO avatar pixel $c"
+  @(Get-ChildItem "$data\icons").Count -eq 1 -and $c.G -gt 150 -and $c.R -lt 110
+}
+
 # 3. Cửa sổ app
 $notepad = Start-Process notepad -PassThru; Start-Sleep 3
 $pad = (Get-Process notepad | Select-Object -First 1).MainWindowHandle

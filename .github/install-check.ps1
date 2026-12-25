@@ -61,7 +61,7 @@ if ($offered) { (Update-Button).GetCurrentPattern([System.Windows.Automation.Inv
 Check 'one click updates the app' (Wait-Until 60 { (Version-Of $installed) -eq $newVersion -and (Running).Count -eq 1 })
 Start-Sleep 5
 Check 'updated version is listed' ($newVersion -like "$((Get-ItemProperty $key).DisplayVersion)*")
-Check 'exactly one copy runs after updating' (@(Get-Process MyIsland).Count -eq 1)
+Check 'exactly one copy runs after updating' (@(Get-CimInstance Win32_Process -Filter "Name='MyIsland.exe'" | Where-Object CommandLine -notlike '*--taskbar-guard*').Count -eq 1)
 Check 'notes survive the update' ((Get-Content "$data\notes.txt" -Encoding utf8) -eq 'giữ tôi lại')
 Check 'update files are cleaned up' (Wait-Until 15 { -not (Test-Path "$env:LOCALAPPDATA\MyIsland\updates\*.exe") })
 

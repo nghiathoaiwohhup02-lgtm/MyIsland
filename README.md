@@ -13,6 +13,7 @@ PixelPerch: chúng được vẽ từ phông icon của Windows và icon của c
 - Mỗi màn hình có một dock, chiếm cùng một tỉ lệ của màn hình đó (đã kể Scale) và chỉnh riêng được ở menu chuột phải; chuyển động chạy theo tần số quét (120, 144 Hz...).
 - App ghim lần đầu lấy theo taskbar. Kéo để sắp xếp, kéo hẳn ra ngoài để bỏ ghim, thả file lên app để mở bằng app đó.
 - Chuột phải vào app: chọn cửa sổ, mở cửa sổ mới, giữ trong dock, **Đổi icon...** bằng ảnh của bạn (png, ico, jpg), thoát.
+- Chuột phải vào nút Start để dùng ảnh tài khoản Windows hoặc ảnh bất kỳ làm icon. Ảnh chỉ lưu trên máy.
 - Bên phải chỉ có Điều khiển (rê chuột vào thấy ngày giờ) và Thùng rác. Các bảng khác mở bằng tab trong bảng Điều khiển.
 - Dock luôn ẩn; chạm chuột vào mép dưới màn hình nào thì dock ở màn hình đó trượt lên. Đổi được ở menu chuột phải.
 - Chuột phải vào chỗ trống của dock: khay hệ thống, khởi động cùng Windows, kiểm tra bản mới, tắt dock, gỡ cài đặt.

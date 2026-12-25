@@ -68,7 +68,8 @@ public partial class DockWindow : Window
         SetZoom();
         _glass = new GlassBackdrop(Glass, blur: 2) { VisibleInCaptures = panel.VisibleInCaptures };
 
-        _start = Tool("Menu Start", TileArt.Launcher(), _ => Native.PressWindowsKey());
+        _start = Tool("Menu Start", TileArt.Start(), _ => Native.PressWindowsKey());
+        _start.MouseRightButtonUp += OnStartRightClick;
         _controls = Tool("Điều khiển", TileArt.Glyph("\uE9E9", "#B9BEC7", "#6F757F"), t => _panel.Toggle(PanelTab.Controls, AnchorOf(t)));
         _trash = Tool("Thùng rác", TileArt.Trash(onLight: false), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
         _trash.DragOver += OnTrashDragOver;
@@ -497,8 +498,8 @@ public partial class DockWindow : Window
         if (item.IsRunning) menu.Items.Add(new Separator());
         AddCommand(menu, item.IsRunning ? "Mở cửa sổ mới" : "Mở", () => Launch(tile));
         AddCommand(menu, item.IsPinned ? "Bỏ khỏi dock" : "Giữ trong dock", () => _dock.SetPinned(item, !item.IsPinned));
-        AddCommand(menu, "Đổi icon...", () => ChooseIcon(tile));
-        if (TileArt.HasCustom(item.App)) AddCommand(menu, "Dùng lại icon mặc định", () => SetIcon(tile, null));
+        AddCommand(menu, "Đổi icon...", () => ChooseIcon(item.Name, path => SetIcon(tile, path)));
+        if (TileArt.HasCustom(item.App.Target)) AddCommand(menu, "Dùng lại icon mặc định", () => SetIcon(tile, null));
         if (item.IsRunning)
         {
             menu.Items.Add(new Separator());
@@ -510,23 +511,46 @@ public partial class DockWindow : Window
         Open(menu, tile);
     }
 
-    private void ChooseIcon(DockTile tile)
+    private void OnStartRightClick(object sender, MouseButtonEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = $"Chọn icon cho {tile.Label}", Filter = "Ảnh (*.png;*.ico;*.jpg)|*.png;*.ico;*.jpg;*.jpeg" };
-        if (dialog.ShowDialog() == true) SetIcon(tile, dialog.FileName);
+        e.Handled = true;
+        var menu = new ContextMenu();
+        if (AccountPicture.Find() is { } picture) AddCommand(menu, "Dùng ảnh tài khoản Windows", () => SetStartIcon(picture));
+        AddCommand(menu, "Đổi icon...", () => ChooseIcon("nút Start", SetStartIcon));
+        if (TileArt.HasCustom(TileArt.StartKey)) AddCommand(menu, "Dùng lại icon mặc định", () => SetStartIcon(null));
+        Open(menu, _start);
+    }
+
+    private static void ChooseIcon(string name, Action<string> chosen)
+    {
+        var dialog = new OpenFileDialog { Title = $"Chọn icon cho {name}", Filter = "Ảnh (*.png;*.ico;*.jpg)|*.png;*.ico;*.jpg;*.jpeg" };
+        if (dialog.ShowDialog() == true) chosen(dialog.FileName);
     }
 
     private void SetIcon(DockTile tile, string? path)
     {
+        if (TrySaveIcon(tile.Item!.App.Target, path)) _ = tile.Item.LoadIconAsync();
+    }
+
+    private void SetStartIcon(string? path)
+    {
+        if (TrySaveIcon(TileArt.StartKey, path)) _manager.UpdateStartIcon();
+    }
+
+    public void UpdateStartIcon(ImageSource icon) => _start.Icon = icon;
+
+    private bool TrySaveIcon(string key, string? path)
+    {
         try
         {
-            TileArt.SetCustom(tile.Item!.App, path);
-            _ = tile.Item.LoadIconAsync();
+            TileArt.SetCustom(key, path);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
         {
             Storage.Log(ex);
             _app.ShowToast("\uE783", "Không dùng được ảnh này làm icon");
+            return false;
         }
     }
 

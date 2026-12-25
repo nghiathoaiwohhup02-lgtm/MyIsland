@@ -64,6 +64,12 @@ public sealed class DockManager
         _docks.ForEach(d => d.ShowUpdate(version));
     }
 
+    public void UpdateStartIcon()
+    {
+        var icon = TileArt.Start();
+        _docks.ForEach(d => d.UpdateStartIcon(icon));
+    }
+
     /// <summary>Chỗ bung bảng khi mở bằng phím tắt: màn hình đang có chuột.</summary>
     public PanelAnchor? AnchorAtCursor()
     {
@@ -157,7 +163,13 @@ public sealed class DockManager
                 Taskbar.FreeSpace();
                 return (AppWindows.GetAll(), screens.Select(AppWindows.CoverOf).ToArray());
             });
-            if (_peeking || !_timer.IsEnabled) return; // Trạng thái đã đổi trong lúc chờ.
+            if (_peeking)
+            {
+                // Người dùng vừa mở khay hệ thống trong lúc luồng nền đang ẩn taskbar: hiện lại cho họ.
+                Taskbar.Show(mainOnly: true);
+                return;
+            }
+            if (!_timer.IsEnabled) return;
             if (!_docks.Any(d => d.IsDragging)) _items.Update(windows);
             for (int i = 0; i < covers.Length && i < _docks.Count; i++)
                 if (_docks[i].Screen.Bounds == screens[i]) _docks[i].Update(covers[i]);
