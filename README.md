@@ -4,7 +4,7 @@ App Dynamic Island cá nhân cho Windows, viết bằng C# WPF (.NET 10).
 Lấy ý tưởng từ [PixelPerch](https://github.com/Rover1218/PixelPerch); toàn bộ mã được viết mới,
 không dùng mã, hình ảnh hay icon của dự án đó.
 
-> Trạng thái: mã viết xong bản đầu, **chưa được biên dịch hay chạy thử**.
+> Trạng thái: đã biên dịch được (0 lỗi, 0 cảnh báo), **chưa chạy thử trên Windows**.
 
 ## Tính năng
 

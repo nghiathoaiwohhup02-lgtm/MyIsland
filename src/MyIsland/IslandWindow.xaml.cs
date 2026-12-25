@@ -63,7 +63,8 @@ public partial class IslandWindow : Window
 
         PlaceAtTopCenter();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-        UpdateStatus();
+        // Chưa ẩn/hiện ở đây: cửa sổ còn đang được tạo. Lần kiểm tra đầu là sau nửa giây.
+        UpdateClock();
         _statusTimer.Start();
         await _media.StartAsync();
     }
@@ -105,10 +106,12 @@ public partial class IslandWindow : Window
 
     private void UpdateStatus()
     {
-        ClockText.Text = DateTime.Now.ToString("HH:mm");
+        UpdateClock();
         _hiddenByFullscreen = Native.IsFullscreenAppOnSameMonitor(_hwnd);
         UpdateVisibility();
     }
+
+    private void UpdateClock() => ClockText.Text = DateTime.Now.ToString("HH:mm");
 
     private void UpdateVisibility()
     {
