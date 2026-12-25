@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
@@ -62,6 +63,9 @@ public partial class App : Application
             return;
         }
 
+        // WPF mặc định chỉ nhắm 60 khung hình mỗi giây; cho mọi chuyển động theo kịp màn hình 120/144 Hz.
+        Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline),
+            new FrameworkPropertyMetadata(ScreenInfo.MaxRefreshRate()));
         _panel = new PanelWindow { DefaultAnchor = AnchorAtCursor };
         _toast = new ToastWindow { Anchor = AnchorAtCursor, VisibleInCaptures = _panel.VisibleInCaptures };
         _panel.Notified += (glyph, text) => ShowToast(glyph, text, seconds: 10);

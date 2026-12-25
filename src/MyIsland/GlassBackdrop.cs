@@ -73,8 +73,20 @@ public sealed class GlassBackdrop
         if (_supported) _ = RefreshAsync();
     }
 
+    private const double FastInterval = 66;
+    private const double SlowInterval = 250;
+    private const double IdleInterval = 1000;
+
     private void UpdateInterval() =>
-        _timer.Interval = TimeSpan.FromMilliseconds(_visibleInCaptures ? 1000 : _fast ? 66 : 200);
+        _timer.Interval = TimeSpan.FromMilliseconds(_visibleInCaptures ? IdleInterval : _fast ? FastInterval : SlowInterval);
+
+    // Phía sau không đổi thì thưa dần tới một lần mỗi giây; vừa đổi là nhanh trở lại.
+    private void Adapt(bool changed)
+    {
+        if (_visibleInCaptures || _fast) return;
+        double next = changed ? SlowInterval : Math.Min(IdleInterval, _timer.Interval.TotalMilliseconds * 1.4);
+        if (Math.Abs(next - _timer.Interval.TotalMilliseconds) > 1) _timer.Interval = TimeSpan.FromMilliseconds(next);
+    }
 
     private async Task RefreshAsync()
     {
@@ -91,6 +103,7 @@ public sealed class GlassBackdrop
             byte[] last = _lastRaw;
             Frame? frame = await Task.Run(() => Capture(area, last));
             if (_visibleInCaptures) Native.SetExcludedFromCapture(_hwnd, false);
+            Adapt(changed: frame is not null);
             if (frame is null) return;
 
             _lastRaw = frame.Raw;

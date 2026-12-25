@@ -17,6 +17,8 @@ public sealed class MediaService(Dispatcher ui)
     private GlobalSystemMediaTransportControlsSession? _session;
     private string? _chosenApp;
     private int _refreshVersion;
+    private bool _hasTitle;
+    private bool _wasPlaying;
 
     /// <summary>Phát trên luồng giao diện; null là không có gì đang mở.</summary>
     public event Action<MediaInfo?>? Changed;
@@ -33,6 +35,25 @@ public sealed class MediaService(Dispatcher ui)
         catch (Exception ex)
         {
             Storage.Log(ex);
+        }
+    }
+
+    /// <summary>
+    /// Gọi vài giây một lần. Windows đôi khi báo có phiên phát trước khi phiên đó sẵn sàng, rồi không báo lại nữa.
+    /// </summary>
+    public void Recheck()
+    {
+        if (_manager is null || _chosenApp is not null) return;
+        try
+        {
+            var current = _manager.GetCurrentSession();
+            bool changed = current?.SourceAppUserModelId != _session?.SourceAppUserModelId;
+            if (changed) AttachCurrentSession();
+            else if (current is not null && (!_hasTitle || IsPlaying(current) != _wasPlaying)) _ = RefreshAsync();
+        }
+        catch (COMException)
+        {
+            // App nhạc vừa đóng; lần sau sẽ thấy.
         }
     }
 
@@ -138,7 +159,10 @@ public sealed class MediaService(Dispatcher ui)
         {
             Storage.Log(ex);
         }
-        if (version == _refreshVersion) Changed?.Invoke(info);
+        if (version != _refreshVersion) return;
+        _hasTitle = info is { Title.Length: > 0 };
+        _wasPlaying = info is { IsPlaying: true };
+        Changed?.Invoke(info);
     }
 
     private static async Task<ImageSource?> LoadCoverAsync(IRandomAccessStreamReference? thumbnail)

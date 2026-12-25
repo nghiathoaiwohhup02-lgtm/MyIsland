@@ -2,11 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MyIsland"
-        Title="MyIsland Dock" Height="190"
+        Title="MyIsland Dock" Height="164"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Segoe UI Variable Text, Segoe UI">
-    <Grid x:Name="Stage" MouseRightButtonUp="OnDockRightClick" MouseEnter="OnPointerEnter" MouseLeave="OnPointerLeave">
+    <Grid x:Name="Stage" MouseRightButtonUp="OnDockRightClick" MouseEnter="OnPointerEnter" MouseLeave="OnPointerLeave" MouseMove="OnPointerMove">
         <Grid.RenderTransform>
             <TranslateTransform x:Name="Slide" />
         </Grid.RenderTransform>

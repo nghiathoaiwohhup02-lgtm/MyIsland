@@ -33,6 +33,7 @@ public partial class PanelWindow : Window
     private DateTime _lastInUse;
     private bool _openedByDrag;
     private bool _isOpen;
+    private int _statusTicks;
     private PanelAnchor _anchor;
 
     public PanelWindow()
@@ -283,6 +284,7 @@ public partial class PanelWindow : Window
     {
         if (Widgets.TickTimer()) Notify("\uE916", "Hết giờ!");
         foreach (TaskItem task in _tasks.TakeDueReminders()) Notify("\uEA8F", task.Text);
+        if (++_statusTicks % 8 == 0) _media.Recheck(); // Mỗi 2 giây.
         if (!_isOpen) return;
 
         Controls.UpdateVolume(AudioVolume.Get());

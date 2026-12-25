@@ -25,7 +25,7 @@ public partial class DockWindow : Window
     private const int EdgeTicks = 2;        // Chạm mép dưới bao lâu thì dock hiện (x 50 ms).
     private const int EdgeTicksDragging = 6;
     private const int AwayTicks = 8;        // Rời đi bao lâu thì dock ẩn.
-    private const double WindowHeight = 190;
+    private const double WindowHeight = 164;
     private const double SettleTime = 0.055; // Giây; nhỏ hơn là icon phóng to nhanh hơn.
     private static readonly TimeSpan LaunchBounce = TimeSpan.FromSeconds(5);
 
@@ -122,7 +122,6 @@ public partial class DockWindow : Window
         Native.SetNoActivate(_hwnd, true);
         Place();
         _glass.Start(_hwnd);
-        _pointerTimer.Start();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -154,7 +153,7 @@ public partial class DockWindow : Window
     {
         if (_hwnd == IntPtr.Zero) return;
         double screenWidth = Screen.Bounds.Width / Screen.Scale;
-        double width = Math.Min(screenWidth, Math.Ceiling((Strip.RestWidth + 460) / 100) * 100);
+        double width = Math.Min(screenWidth, Math.Ceiling((Strip.RestWidth + 260) / 100) * 100);
         double pixelWidth = width * Screen.Scale, pixelHeight = WindowHeight * Screen.Scale;
         Native.Place(_hwnd, Screen.Bounds.Left + (Screen.Bounds.Width - pixelWidth) / 2, Screen.Bounds.Bottom - pixelHeight,
             pixelWidth, pixelHeight);
@@ -301,6 +300,8 @@ public partial class DockWindow : Window
         }
         UpdateClock();
         _covered = cover == ScreenCover.Window;
+        // Chỉ cần canh chuột ở mép dưới khi có cửa sổ đang che dock.
+        _pointerTimer.IsEnabled = _covered || _called;
         UpdateTucked();
     }
 
@@ -351,6 +352,8 @@ public partial class DockWindow : Window
         _glass.SetFast(true);
         StartRendering();
     }
+
+    private void OnPointerMove(object sender, MouseEventArgs e) => StartRendering();
 
     private void OnPointerLeave(object sender, MouseEventArgs e)
     {
@@ -411,7 +414,8 @@ public partial class DockWindow : Window
         if (moving) Strip.InvalidateMeasure();
         Bar.Width = Strip.CurrentWidth + Padding_ * 2;
         UpdateBubble();
-        if (!moving && pointer is null) StopRendering();
+        // Đứng yên thì ngừng vẽ hẳn; chuột di chuyển sẽ bật lại.
+        if (!moving) StopRendering();
     }
 
     private void UpdateBubble()

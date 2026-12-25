@@ -90,7 +90,7 @@ function Tile($like) {
     Where-Object { $_.Current.Name -like $like -and -not $_.Current.IsOffscreen } | Select-Object -First 1
 }
 function Hover-Tile($like) {
-  $t = Tile $like; if (-not $t) { throw "không thấy icon $like" }
+  $t = Tile $like; if (-not $t) { Shot 'missing-tile'; throw "không thấy icon $like" }
   $r = $t.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), $screen.Height - 35); Start-Sleep -Milliseconds 700
 }
 function Click-Tile($like) { Hover-Tile $like; [U]::Button($true); [U]::Button($false); Start-Sleep -Milliseconds 700 }
@@ -125,6 +125,7 @@ Check 'app is running' (-not $app.HasExited)
 Check 'dock replaces the taskbar' ([U]::IsWindowVisible($dock) -and -not [U]::IsWindowVisible($taskbar))
 Check 'windows may use the whole screen' ($reserved -lt $screen.Height -and [U]::WorkBottom() -eq $screen.Height)
 Check 'hidden from screenshots by default' ((Pixel $mid ($screen.Height - 30)) -ne $before)
+Leave; Start-Sleep 8 # Đợi app về trạng thái nghỉ
 $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $app.Refresh()
 Write-Host "INFO idle cpu $([Math]::Round(($app.TotalProcessorTime.TotalSeconds - $cpu) / 5 * 100, 1))% of one core, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB (private $([Math]::Round($app.PrivateMemorySize64 / 1MB)) MB)"
 $old = $app; Start-Island
