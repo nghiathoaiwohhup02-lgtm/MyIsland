@@ -11,7 +11,7 @@
     <UseWPF>true</UseWPF>
     <!-- Chỉ dùng cho biểu tượng ở khay hệ thống. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
   </PropertyGroup>
 
   <ItemGroup>

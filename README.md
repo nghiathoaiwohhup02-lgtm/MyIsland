@@ -37,6 +37,9 @@ Tải bản build sẵn: tab **Actions** → lần build mới nhất → **Arti
 giải nén rồi chạy `MyIsland.exe` (đã kèm .NET). Cần Windows 10 bản 2004 trở lên để có kính mờ;
 bản cũ hơn (từ 1809) dùng nền màu đặc.
 
+App không tự tải bản mới. Khi có bản mới, tải về và mở lên: bản đang chạy tự lưu rồi thoát, dữ liệu giữ nguyên.
+Số phiên bản hiện trên đảo lúc khởi động và ở đầu menu khay hệ thống.
+
 Tự build, cần .NET 10 SDK:
 
 ```powershell

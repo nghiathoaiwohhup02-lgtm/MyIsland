@@ -105,7 +105,8 @@ public partial class IslandWindow : Window
         _glass.Start(_hwnd);
         _statusTimer.Start();
         _hoverTimer.Start();
-        if (!hotKeyReady) ShowPopup("\uE7BA", "Alt+Space đang được app khác dùng");
+        ShowPopup("\uE73E", hotKeyReady
+            ? $"MyIsland {App.Version} đã sẵn sàng" : $"MyIsland {App.Version}, Alt+Space đang bận", seconds: 5);
         await _media.StartAsync();
     }
 

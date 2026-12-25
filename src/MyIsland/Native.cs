@@ -20,6 +20,7 @@ internal static class Native
     private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
     private const uint FILE_ATTRIBUTE_NORMAL = 0x80;
     private const int VK_LBUTTON = 0x01;
+    private const uint WM_CLOSE = 0x0010;
     private const uint WDA_NONE = 0;
     private const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     private const int HALFTONE = 4;
@@ -58,6 +59,20 @@ internal static class Native
         finally
         {
             AttachThreadInput(current, foreground, false);
+        }
+    }
+
+    /// <summary>Yêu cầu các bản MyIsland khác đang chạy tự đóng.</summary>
+    public static void CloseOtherIslands()
+    {
+        IntPtr window = IntPtr.Zero;
+        while ((window = FindWindowEx(IntPtr.Zero, window, null, "MyIsland")) != IntPtr.Zero)
+        {
+            // Cửa sổ Explorer của thư mục "MyIsland" cũng có tiêu đề này, nên phải xét cả tên lớp.
+            var className = new StringBuilder(256);
+            GetClassName(window, className, className.Capacity);
+            if (className.ToString().StartsWith("HwndWrapper[MyIsland", StringComparison.Ordinal))
+                PostMessage(window, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         }
     }
 
@@ -293,6 +308,10 @@ internal static class Native
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string title);
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();

@@ -13,9 +13,11 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        _singleInstance = new Mutex(true, @"Local\MyIsland.SingleInstance", out bool isFirst);
-        if (!isFirst)
+        _singleInstance = new Mutex(false, @"Local\MyIsland.SingleInstance");
+        if (!ReplaceRunningInstance(_singleInstance))
         {
+            MessageBox.Show("Bản MyIsland đang chạy chưa thoát được. Hãy bấm chuột phải biểu tượng MyIsland ở khay hệ thống, "
+                + "chọn Thoát rồi mở lại.", "MyIsland", MessageBoxButton.OK, MessageBoxImage.Warning);
             Shutdown();
             return;
         }
@@ -28,9 +30,28 @@ public partial class App : Application
         CreateTrayIcon();
     }
 
+    public static string Version =>
+        typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
+
+    // Mở bản mới thì bản đang chạy tự lưu và thoát, để người dùng không phải tắt tay.
+    private static bool ReplaceRunningInstance(Mutex mutex)
+    {
+        try
+        {
+            if (mutex.WaitOne(0)) return true;
+            Native.CloseOtherIslands();
+            return mutex.WaitOne(TimeSpan.FromSeconds(10));
+        }
+        catch (AbandonedMutexException)
+        {
+            return true; // Bản cũ đã thoát mà không trả khóa; khóa giờ thuộc về bản này.
+        }
+    }
+
     private void CreateTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add(new Forms.ToolStripMenuItem($"MyIsland {Version}") { Enabled = false });
         menu.Items.Add("Ẩn/hiện đảo", null, (_, _) => _island?.ToggleUserHidden());
         var captures = new Forms.ToolStripMenuItem("Hiện đảo trong ảnh chụp màn hình")
         {
@@ -44,7 +65,7 @@ public partial class App : Application
         _tray = new Forms.NotifyIcon
         {
             Icon = System.Drawing.SystemIcons.Application,
-            Text = "MyIsland",
+            Text = $"MyIsland {Version}",
             ContextMenuStrip = menu,
             Visible = true,
         };

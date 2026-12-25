@@ -53,6 +53,7 @@ function Pixel($x, $y) {
 }
 function Start-Island {
   $script:app = Start-Process $Exe -PassThru
+  Start-Sleep 2
   for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; $script:hwnd = [U]::Find('MyIsland'); if ($hwnd -ne [IntPtr]::Zero) { break } }
   Start-Sleep 5
 }
@@ -93,12 +94,18 @@ Check 'window is visible' ([U]::IsWindowVisible($hwnd))
 Check 'hidden from screenshots by default' ((Pixel ($mid + 40) 14) -eq $before)
 $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $app.Refresh()
 Write-Host "INFO idle cpu $([Math]::Round(($app.TotalProcessorTime.TotalSeconds - $cpu) / 5 * 100, 1))% of one core, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB (private $([Math]::Round($app.PrivateMemorySize64 / 1MB)) MB)"
+
+# Mở thêm lần nữa: bản đang chạy phải tự thoát và nhường chỗ
+$old = $app; Start-Island
+Check 'a new copy replaces the running one' ($old.HasExited -and -not $app.HasExited -and $app.Id -ne $old.Id -and [U]::IsWindowVisible($hwnd))
+Write-Host "INFO old exit code $($old.ExitCode)"
 Stop-Process -Id $app.Id; Start-Sleep 1
 
 # 2. Bật "hiện trong ảnh chụp" để xem giao diện
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content "$data\settings.json" '{ "VisibleInCaptures": true }'
 Start-Island
+Shot 'startup'; Start-Sleep 3
 Check 'starts closed' (-not (Is-Open)); Start-Sleep 1; Shot 'closed'
 Open-Island; Check 'opens when the pointer touches the top edge' (Is-Open); Start-Sleep 1; Shot 'music-empty'
 Leave; Check 'closes when the pointer leaves' (-not (Is-Open))
