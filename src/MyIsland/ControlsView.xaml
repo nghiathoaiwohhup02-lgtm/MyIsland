@@ -4,7 +4,7 @@
     <StackPanel>
         <DockPanel Margin="0,2,0,6">
             <Button x:Name="MuteButton" Style="{StaticResource IconButton}" ToolTip="Bật/tắt tiếng" Click="OnMute" />
-            <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" Width="44" FontSize="12" TextAlignment="Right"
+            <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" MinWidth="44" FontSize="12" TextAlignment="Right"
                        VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" />
             <Slider x:Name="VolumeSlider" Maximum="100" Margin="8,0" VerticalAlignment="Center" ValueChanged="OnVolumeChanged" />
         </DockPanel>

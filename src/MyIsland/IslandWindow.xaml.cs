@@ -147,7 +147,7 @@ public partial class IslandWindow : Window
     private void ToggleSearch()
     {
         if (!IsVisible) return;
-        if (_isExpanded && SearchTab.IsChecked == true && IsActive)
+        if (_isExpanded && SearchTab.IsChecked == true && HasKeyboard)
         {
             Collapse();
             return;
@@ -339,7 +339,7 @@ public partial class IslandWindow : Window
         _wasInside = false;
 
         // Đang gõ, hoặc đang giữ chuột kéo thanh trượt, thì giữ đảo mở dù chuột đã rời đi.
-        bool typing = IsActive && Keyboard.FocusedElement is TextBox;
+        bool typing = HasKeyboard && Keyboard.FocusedElement is TextBox;
         if (typing || Mouse.Captured is not null || IsCursorOverIsland())
         {
             _lastInside = DateTime.UtcNow;
@@ -356,20 +356,24 @@ public partial class IslandWindow : Window
         return p.X >= 0 && p.Y >= -Island.Margin.Top - 1 && p.X <= Island.ActualWidth && p.Y <= Island.ActualHeight;
     }
 
+    // Không dùng IsActive: WPF có thể báo đang hoạt động dù bàn phím vẫn thuộc app khác.
+    private bool HasKeyboard => Native.GetForegroundWindow() == _hwnd;
+
     private void AcceptKeyboard()
     {
-        if (IsActive) return;
+        if (HasKeyboard) return;
         _previousWindow = Native.GetForegroundWindow();
         Native.SetNoActivate(_hwnd, false);
+        Native.TakeForeground(_hwnd);
         Activate();
     }
 
     private void ReturnKeyboard()
     {
-        if (!IsActive) return;
+        bool hadKeyboard = HasKeyboard;
         Keyboard.ClearFocus();
         Native.SetNoActivate(_hwnd, true);
-        if (_previousWindow != IntPtr.Zero) Native.SetForegroundWindow(_previousWindow);
+        if (hadKeyboard && _previousWindow != IntPtr.Zero) Native.SetForegroundWindow(_previousWindow);
         _previousWindow = IntPtr.Zero;
     }
 }

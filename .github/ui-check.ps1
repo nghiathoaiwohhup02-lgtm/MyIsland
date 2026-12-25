@@ -11,6 +11,7 @@ public static class U {
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
   public static IntPtr Find(string title) { return FindWindow(null, title); }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
@@ -84,6 +85,8 @@ Start-Island
 Check 'app is running' (-not $app.HasExited)
 Check 'window is visible' ([U]::IsWindowVisible($hwnd))
 Check 'hidden from screenshots by default' ((Pixel ($mid + 40) 22) -eq $before)
+$app.Refresh(); $cpu = $app.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $app.Refresh()
+Write-Host "INFO idle cpu $([Math]::Round(($app.TotalProcessorTime.TotalSeconds - $cpu) / 5 * 100, 1))% of one core, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB (private $([Math]::Round($app.PrivateMemorySize64 / 1MB)) MB)"
 Stop-Process -Id $app.Id; Start-Sleep 1
 
 # 2. Bật "hiện trong ảnh chụp" để xem giao diện
@@ -96,7 +99,7 @@ Leave; Check 'closes when the pointer leaves' (-not (Is-Open))
 
 Open-Island
 Try-Check 'notes are saved' {
-  Click-On 'NotesTab'; Click-On 'Editor'; Paste "Ghi chú có dấu`r`ndòng hai"; Start-Sleep 1.2; Shot 'notes'
+  Click-On 'NotesTab'; Click-On 'Editor'; Write-Host "INFO has keyboard: $([U]::GetForegroundWindow() -eq $hwnd)"; Paste "Ghi chú có dấu`r`ndòng hai"; Start-Sleep 1.2; Shot 'notes'
   (Get-Content "$data\notes.txt" -Raw -Encoding utf8) -eq "Ghi chú có dấu`r`ndòng hai"
 }
 Try-Check 'stays open while typing' { Leave; Is-Open }
@@ -134,13 +137,19 @@ Try-Check 'Alt+Space search finds apps' {
 
 # Kéo thả thật từ một cửa sổ khác
 Set-Content "$dir\bao-cao.txt" 'x'
-Set-Content "$dir\drag.ps1" -Encoding utf8 @"
-Add-Type -AssemblyName System.Windows.Forms
-`$f = New-Object System.Windows.Forms.Form -Property @{ Text='DragSource'; StartPosition='Manual'; Left=100; Top=450; Width=200; Height=150; TopMost=`$true }
-`$f.Add_MouseDown({ `$d = New-Object System.Windows.Forms.DataObject; `$c = New-Object System.Collections.Specialized.StringCollection; `$c.Add('$dir\bao-cao.txt') | Out-Null; `$d.SetFileDropList(`$c); `$f.DoDragDrop(`$d, 'Copy,Link') | Out-Null })
-[System.Windows.Forms.Application]::Run(`$f)
-"@
-$drag = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\drag.ps1" -WindowStyle Hidden -PassThru
+$rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+$drag = [powershell]::Create(); $drag.Runspace = $rs
+$null = $drag.AddScript({ param($file)
+  $f = New-Object System.Windows.Forms.Form -Property @{ Text = 'DragSource'; StartPosition = 'Manual'; Left = 100; Top = 450; Width = 200; Height = 150; TopMost = $true }
+  $f.Add_MouseDown({
+    $list = New-Object System.Collections.Specialized.StringCollection; $null = $list.Add($file)
+    $d = New-Object System.Windows.Forms.DataObject; $d.SetFileDropList($list)
+    $null = $f.DoDragDrop($d, [System.Windows.Forms.DragDropEffects]'Copy, Link')
+    $f.Close()
+  }.GetNewClosure())
+  [System.Windows.Forms.Application]::Run($f)
+}).AddArgument("$dir\bao-cao.txt")
+$null = $drag.BeginInvoke()
 Try-Check 'drag and drop adds a shortcut' {
   for ($i = 0; $i -lt 20 -and [U]::Find('DragSource') -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
   Start-Sleep 1
@@ -150,7 +159,7 @@ Try-Check 'drag and drop adds a shortcut' {
   [U]::Button($false); Start-Sleep 1.5; Shot 'launch'
   (Get-Content "$data\shortcuts.json" -Raw) -like '*bao-cao.txt*'
 }
-Stop-Process -Id $drag.Id -ErrorAction SilentlyContinue; Leave
+Leave
 
 # Nhạc giả qua trình điều khiển media của Windows
 Set-Content "$dir\music.ps1" -Encoding utf8 @'

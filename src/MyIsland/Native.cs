@@ -44,6 +44,23 @@ internal static class Native
         SetWindowLong(hwnd, GWL_EXSTYLE, style);
     }
 
+    /// <summary>Đưa cửa sổ lên nhận bàn phím, kể cả khi Windows chặn vì app khác đang được dùng.</summary>
+    public static void TakeForeground(IntPtr hwnd)
+    {
+        if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) return;
+        uint current = GetCurrentThreadId();
+        uint foreground = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+        if (foreground == 0 || foreground == current || !AttachThreadInput(current, foreground, true)) return;
+        try
+        {
+            SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            AttachThreadInput(current, foreground, false);
+        }
+    }
+
     public static Point? GetCursorPosition() =>
         GetCursorPos(out POINT p) ? new Point(p.X, p.Y) : null;
 
@@ -276,6 +293,9 @@ internal static class Native
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);

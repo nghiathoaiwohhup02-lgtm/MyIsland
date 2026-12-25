@@ -43,7 +43,6 @@ jobs:
           dotnet publish src/MyIsland -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
           -p:DebugType=none
           -o publish
 
@@ -57,5 +56,5 @@ jobs:
           name: MyIsland-win-x64
           path: publish/MyIsland.exe
           if-no-files-found: error
-          compression-level: 0
+          compression-level: 6
           retention-days: 30

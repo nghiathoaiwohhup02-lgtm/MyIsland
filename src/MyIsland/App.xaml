@@ -103,9 +103,9 @@
                     <ControlTemplate TargetType="TextBox">
                         <Border Background="{TemplateBinding Background}" CornerRadius="10">
                             <Grid>
-                                <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Margin="11,6,8,6" IsHitTestVisible="False"
+                                <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Margin="10,6,8,6" IsHitTestVisible="False"
                                            Foreground="{StaticResource SecondaryText}" Visibility="Collapsed" />
-                                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                <ScrollViewer x:Name="PART_ContentHost"
                                               VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
                             </Grid>
                         </Border>
