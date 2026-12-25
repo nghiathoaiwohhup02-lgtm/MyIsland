@@ -216,10 +216,10 @@ function Drag-ToDock($file, $shot) {
   for ($i = 0; $i -lt 20 -and [U]::Find('DragSource') -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
   Start-Sleep 1
   $r = (Tile 'Ghi chú').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2)
-  [U]::Move(140, 150); Start-Sleep -Milliseconds 300
-  Write-Host "INFO under the pointer before dragging: $([U]::ClassAt(140, 150))"
+  [U]::Move(80, 150); Start-Sleep -Milliseconds 300
+  Write-Host "INFO under the pointer before dragging: $([U]::ClassAt(80, 150))"
   [U]::Button($true); Start-Sleep -Milliseconds 300
-  for ($i = 1; $i -le 20; $i++) { [U]::Move([int](140 + ($x - 140) * $i / 20), [int](150 + ($screen.Height - 185) * $i / 20)); Start-Sleep -Milliseconds 40 }
+  for ($i = 1; $i -le 20; $i++) { [U]::Move([int](80 + ($x - 80) * $i / 20), [int](150 + ($screen.Height - 185) * $i / 20)); Start-Sleep -Milliseconds 40 }
   Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
   for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 35 - 20 * $i); Start-Sleep -Milliseconds 40 }
   Start-Sleep -Milliseconds 400; [U]::Button($false); Start-Sleep 1; Shot $shot
