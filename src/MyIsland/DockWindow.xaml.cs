@@ -54,7 +54,6 @@ public partial class DockWindow : Window
     private bool _tucked;
     private bool _light;
     private bool _bubbleShown;
-    private readonly double _ratio;
     private double _zoom = 1;
     private int _edgeTicks;
     private int _awayTicks;
@@ -66,8 +65,6 @@ public partial class DockWindow : Window
         Screen = screen;
         _dock = items;
         _panel = panel;
-        var primary = ScreenInfo.All().Find(x => x.IsPrimary).Bounds;
-        _ratio = primary.Width == 0 ? 1 : DockSize.RatioTo(screen.Bounds.Width, screen.Bounds.Height, primary.Width, primary.Height);
         SetZoom();
         _glass = new GlassBackdrop(Glass, blur: 2) { VisibleInCaptures = panel.VisibleInCaptures };
 
@@ -173,7 +170,7 @@ public partial class DockWindow : Window
     // Phóng cả thanh dock theo một tỉ lệ để mọi khoảng cách và góc bo đều cân; riêng chữ trên nhãn giữ nguyên cỡ cho dễ đọc.
     private void SetZoom()
     {
-        _zoom = DockSize.Combine(_ratio, _panel.GetDockSize(Screen.Name));
+        _zoom = DockSize.Combine(DockSize.For(Screen.Bounds.Width, Screen.Bounds.Height, Screen.Scale), _panel.GetDockSize(Screen.Name));
         Zoom.ScaleX = Zoom.ScaleY = _zoom;
         BubbleZoom.ScaleX = BubbleZoom.ScaleY = 1 / _zoom;
     }

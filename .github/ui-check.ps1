@@ -35,6 +35,8 @@ public static class U {
 '@
 $dir = Join-Path $env:RUNNER_TEMP 'uicheck'; New-Item -ItemType Directory -Force $dir | Out-Null
 $data = Join-Path $env:APPDATA 'MyIsland'
+try { Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 3 } catch { Write-Host "INFO resolution: $($_.Exception.Message)" }
+[System.Windows.Forms.Screen].GetField('s_screens', 'NonPublic,Static').SetValue($null, $null)
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $mid = [int]($screen.Width / 2)
 $script:failed = 0
@@ -92,7 +94,7 @@ function Show-Dock { if (-not (Tile 'Menu Start')) { [U]::Move($mid, $screen.Hei
 function Hover-Tile($like) {
   Show-Dock
   $t = Tile $like; if (-not $t) { Shot 'missing-tile'; throw "không thấy icon $like" }
-  $r = $t.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), $screen.Height - 35); Start-Sleep -Milliseconds 700
+  $r = $t.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), $screen.Height - 16); Start-Sleep -Milliseconds 700
 }
 function Click-Tile($like) { Hover-Tile $like; [U]::Button($true); [U]::Button($false); Start-Sleep -Milliseconds 700 }
 function Leave { [U]::Move(20, 200); Start-Sleep -Milliseconds 1200 }
@@ -161,7 +163,7 @@ Start-Island; Show-Dock; Shot 'dock'
 Try-Check 'icons grow under the pointer' {
   Hover-Tile 'Điều khiển*'; Shot 'dock-hover'
   $far = (Tile 'Menu Start').Current.BoundingRectangle.Width; $big = (Tile 'Điều khiển*').Current.BoundingRectangle.Width
-  Write-Host "INFO icon $far -> $big"; $big -gt $far * 1.2 -and $big -gt 70
+  Write-Host "INFO icon $far -> $big"; $big -gt $far * 1.4
 }
 Try-Check 'notes open above the dock and are saved' {
   Click-Tile 'Điều khiển*'; Click-On 'NotesTab'; Click-On 'Editor'; Paste "Ghi chú có dấu`r`ndòng hai"; Start-Sleep 1.2; Shot 'notes'
@@ -247,8 +249,8 @@ function Drag-ToDock($file, $shot) {
   for ($i = 1; $i -le 20; $i++) { [U]::Move([int](80 + ($x - 80) * $i / 20), [int](150 + ($screen.Height - 151) * $i / 20)); Start-Sleep -Milliseconds 40 }
   Start-Sleep 1; Write-Host "INFO dock came out while dragging: $([bool](Tile 'Menu Start'))"
   $r = (Tile 'Điều khiển*').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2) # Như người thật: nhắm vào icon đang thấy.
-  [U]::Move($x, $screen.Height - 35); Start-Sleep -Milliseconds 100; [U]::Move($x + 2, $screen.Height - 36); Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
-  for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 35 - 20 * $i); Start-Sleep -Milliseconds 40 }
+  [U]::Move($x, $screen.Height - 16); Start-Sleep -Milliseconds 100; [U]::Move($x + 2, $screen.Height - 17); Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
+  for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 16 - 20 * $i); Start-Sleep -Milliseconds 40 }
   Start-Sleep -Milliseconds 400; [U]::Button($false); Start-Sleep 1; Shot $shot
   (Test-Path "$data\shortcuts.json") -and (Get-Content "$data\shortcuts.json" -Raw) -like "*$(Split-Path $file -Leaf)*"
 }
