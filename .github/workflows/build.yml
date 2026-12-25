@@ -1,0 +1,117 @@
+name: Build
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/build.yml'
+      - '.github/*.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/MyIsland.Tests
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build MyIsland.exe
+        shell: pwsh
+        run: >
+          dotnet publish src/MyIsland -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -o publish
+
+      - name: Try the app on Windows
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./.github/ui-check.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: MyIsland-win-x64
+          path: publish/MyIsland.exe
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 30
+
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build this version and a newer one
+        shell: pwsh
+        run: |
+          $common = 'src/MyIsland', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=none'
+          dotnet publish @common -o publish
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet publish @common -o publish-new -p:Version=99.0.0
+      - name: Install, update and uninstall
+        shell: pwsh
+        run: ./.github/install-check.ps1
+
+  two-screens:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/MyIsland -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - name: Try the dock on two screens
+        shell: pwsh
+        run: ./.github/two-screens-check.ps1
+
+  # Khi mã vào main với số phiên bản mới: phát hành đúng file đã qua mọi kiểm tra, để app trên máy báo cập nhật.
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, build, install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MyIsland-win-x64
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/MyIsland/MyIsland.csproj)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Bản $version đã phát hành, bỏ qua."
+            exit 0
+          fi
+          gh release create "v$version" MyIsland.exe --target "$GITHUB_SHA" --title "MyIsland $version" --generate-notes

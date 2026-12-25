@@ -1,0 +1,22 @@
+<UserControl x:Class="MyIsland.ControlsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <DockPanel Margin="0,2,0,6">
+            <Button x:Name="MuteButton" Style="{StaticResource IconButton}" ToolTip="Bật/tắt tiếng" Click="OnMute" />
+            <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" MinWidth="44" FontSize="12" TextAlignment="Right"
+                       VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" />
+            <Slider x:Name="VolumeSlider" Maximum="100" Margin="8,0" VerticalAlignment="Center" ValueChanged="OnVolumeChanged" />
+        </DockPanel>
+        <DockPanel Margin="0,0,0,12">
+            <TextBlock Text="&#xE706;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="40" TextAlignment="Center"
+                       VerticalAlignment="Center" Foreground="{StaticResource PrimaryText}" />
+            <TextBlock x:Name="BrightnessText" DockPanel.Dock="Right" MinWidth="44" FontSize="12" TextAlignment="Right"
+                       VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" />
+            <Slider x:Name="BrightnessSlider" Maximum="100" Margin="8,0" VerticalAlignment="Center" IsEnabled="False"
+                    ValueChanged="OnBrightnessChanged" />
+        </DockPanel>
+        <WrapPanel x:Name="Tiles" />
+        <TextBlock x:Name="StatusText" FontSize="11" Margin="4,0,0,0" Foreground="{StaticResource SecondaryText}" />
+    </StackPanel>
+</UserControl>

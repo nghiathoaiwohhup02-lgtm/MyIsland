@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <StartupObject>MyIsland.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WFO0003 chỉ dành cho app WinForms; WPF đọc độ phóng màn hình từ manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <RootNamespace>MyIsland</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- Chỉ dùng cho biểu tượng ở khay hệ thống. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Version>0.7.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Tránh trùng tên giữa WPF và WinForms (Application, Button, Point...). -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Chỉ kiểm tra phần không dính tới giao diện, nên chạy được trên mọi hệ điều hành. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../src/MyIsland/Blur.cs" Link="App/Blur.cs" />
+    <Compile Include="../../src/MyIsland/IconShape.cs" Link="App/IconShape.cs" />
+    <Compile Include="../../src/MyIsland/Magnifier.cs" Link="App/Magnifier.cs" />
+    <Compile Include="../../src/MyIsland/WorkArea.cs" Link="App/WorkArea.cs" />
+    <Compile Include="../../src/MyIsland/Lyrics.cs" Link="App/Lyrics.cs" />
+    <Compile Include="../../src/MyIsland/QuickDate.cs" Link="App/QuickDate.cs" />
+    <Compile Include="../../src/MyIsland/ReleaseInfo.cs" Link="App/ReleaseInfo.cs" />
+    <Compile Include="../../src/MyIsland/Storage.cs" Link="App/Storage.cs" />
+    <Compile Include="../../src/MyIsland/TaskStore.cs" Link="App/TaskStore.cs" />
+    <Compile Include="../../src/MyIsland/TextMatch.cs" Link="App/TextMatch.cs" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+</Project>

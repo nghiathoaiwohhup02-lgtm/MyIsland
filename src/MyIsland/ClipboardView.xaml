@@ -1,0 +1,29 @@
+<UserControl x:Class="MyIsland.ClipboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" Style="{StaticResource PlainButton}" FontSize="12" Margin="6,0,0,0"
+                    Content="Xóa hết" ToolTip="Xóa các mục chưa ghim" Click="OnClear" />
+            <TextBox x:Name="Filter" Tag="Tìm trong các đoạn đã chép" TextChanged="OnFilterChanged" />
+        </DockPanel>
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" FontSize="11" Margin="4,4,0,0"
+                   Text="Bấm để chép lại. Chỉ giữ trong bộ nhớ, thoát app là mất." Foreground="{StaticResource SecondaryText}" />
+        <ListBox x:Name="List" MouseLeftButtonUp="OnItemClick">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Background="Transparent">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE718;" Width="24" Height="22"
+                                FontSize="12" ToolTip="Ghim/bỏ ghim" Click="OnPin" x:Name="Pin" Opacity="0.35" />
+                        <TextBlock Text="{Binding Preview}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Pinned}" Value="True">
+                            <Setter TargetName="Pin" Property="Opacity" Value="1" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>
