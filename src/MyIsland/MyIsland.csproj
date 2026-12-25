@@ -6,13 +6,14 @@
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <StartupObject>MyIsland.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>MyIsland</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <!-- Chỉ dùng cho biểu tượng ở khay hệ thống. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.6.0</Version>
+    <Version>0.6.1</Version>
   </PropertyGroup>
 
   <ItemGroup>

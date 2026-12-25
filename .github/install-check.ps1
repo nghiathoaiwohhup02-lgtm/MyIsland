@@ -15,6 +15,8 @@ function Running { @(Get-Process MyIsland -ErrorAction SilentlyContinue | Where-
 $newVersion = Version-Of $NewExe
 Write-Host "INFO $(Version-Of $Exe) -> $newVersion"
 
+$bytes = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes((Resolve-Path $Exe)))
+Check 'declares support for Windows 10 and 11' $bytes.Contains('8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a')
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content "$data\settings.json" '{ "UseDock": false }'
 Start-Process $Exe '--install'
