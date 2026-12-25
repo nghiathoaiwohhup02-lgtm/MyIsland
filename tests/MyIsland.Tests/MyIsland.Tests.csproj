@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="../../src/MyIsland/AppPath.cs" Link="App/AppPath.cs" />
     <Compile Include="../../src/MyIsland/Blur.cs" Link="App/Blur.cs" />
+    <Compile Include="../../src/MyIsland/DockSize.cs" Link="App/DockSize.cs" />
     <Compile Include="../../src/MyIsland/IconShape.cs" Link="App/IconShape.cs" />
     <Compile Include="../../src/MyIsland/Magnifier.cs" Link="App/Magnifier.cs" />
     <Compile Include="../../src/MyIsland/WorkArea.cs" Link="App/WorkArea.cs" />

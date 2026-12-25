@@ -113,6 +113,11 @@ foreach ($pair in @($first, $second), @($second, $first)) {
     [bool](Tile (Dock-On $pair[0]) 'Menu Start') -and -not (Tile (Dock-On $pair[1]) 'Menu Start')
   }
 }
+Try-Check 'the dock shrinks with the smaller screen' {
+  function Icon-Size($screen) { Call-Dock $screen; [S]::Move([int]($screen.Bounds.Left + 10), $screen.Bounds.Bottom - 1); Start-Sleep -Milliseconds 700; (Tile (Dock-On $screen) 'Menu Start').Current.BoundingRectangle.Width }
+  $a = Icon-Size $first; $b = Icon-Size $second; $want = $second.Bounds.Width / $first.Bounds.Width
+  Write-Host "INFO icons $a and $b px, ratio $([Math]::Round($b / $a, 2)), wanted $([Math]::Round($want, 2))"; [Math]::Abs($b / $a - $want) -lt 0.03
+}
 Try-Check 'a panel opens on the screen that was clicked' {
   Call-Dock $second; $r = (Tile (Dock-On $second) 'Điều khiển*').Current.BoundingRectangle; [S]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 1; [S]::Click(); Start-Sleep 2
   Shot 'second-screen' $second; $p = Rect ([S]::Find('MyIsland', $null) | Where-Object { [S]::IsWindowVisible($_) } | Select-Object -First 1)

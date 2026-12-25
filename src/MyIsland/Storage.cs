@@ -14,6 +14,9 @@ public sealed class AppSettings
     /// <summary>Dock luôn ẩn, chạm chuột vào mép dưới màn hình mới hiện. Tắt thì chỉ ẩn khi có cửa sổ phóng to.</summary>
     public bool AutoHide { get; set; } = true;
 
+    /// <summary>Mức chỉnh cỡ dock riêng cho từng màn hình; 1 là theo tỉ lệ màn hình.</summary>
+    public Dictionary<string, double> DockSizes { get; set; } = [];
+
     /// <summary>Tìm lời bài hát trên lrclib.net (gửi tên bài và ca sĩ).</summary>
     public bool ShowLyrics { get; set; }
 

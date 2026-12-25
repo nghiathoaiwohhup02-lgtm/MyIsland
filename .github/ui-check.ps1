@@ -233,7 +233,9 @@ function Drag-ToDock($file, $shot) {
   Write-Host "INFO under the pointer before dragging: $([U]::ClassAt(80, 150))"
   [U]::Button($true); Start-Sleep -Milliseconds 300
   for ($i = 1; $i -le 20; $i++) { [U]::Move([int](80 + ($x - 80) * $i / 20), [int](150 + ($screen.Height - 151) * $i / 20)); Start-Sleep -Milliseconds 40 }
-  Start-Sleep 1; [U]::Move($x, $screen.Height - 35); Start-Sleep -Milliseconds 100; [U]::Move($x + 2, $screen.Height - 36); Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
+  Start-Sleep 1; Write-Host "INFO dock came out while dragging: $([bool](Tile 'Menu Start'))"
+  $r = (Tile 'Điều khiển*').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2) # Như người thật: nhắm vào icon đang thấy.
+  [U]::Move($x, $screen.Height - 35); Start-Sleep -Milliseconds 100; [U]::Move($x + 2, $screen.Height - 36); Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
   for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 35 - 20 * $i); Start-Sleep -Milliseconds 40 }
   Start-Sleep -Milliseconds 400; [U]::Button($false); Start-Sleep 1; Shot $shot
   (Test-Path "$data\shortcuts.json") -and (Get-Content "$data\shortcuts.json" -Raw) -like "*$(Split-Path $file -Leaf)*"

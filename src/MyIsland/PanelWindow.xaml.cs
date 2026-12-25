@@ -83,6 +83,14 @@ public partial class PanelWindow : Window
         }
     }
 
+    public double GetDockSize(string screen) => _settings.DockSizes.GetValueOrDefault(screen, 1);
+
+    public void SetDockSize(string screen, double size)
+    {
+        _settings.DockSizes[screen] = size;
+        Storage.TrySave("settings", _settings);
+    }
+
     public bool AutoHide
     {
         get => _settings.AutoHide;

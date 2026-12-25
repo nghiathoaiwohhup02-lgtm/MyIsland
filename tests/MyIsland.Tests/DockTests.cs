@@ -130,3 +130,15 @@ public class AppPathTests
     public void RecognisesTheSameApp(string pinned, string running, bool pinnedIsGone, bool same) =>
         Assert.Equal(same, AppPath.IsSameApp(pinned, running, () => pinnedIsGone));
 }
+
+public class DockSizeTests
+{
+    [Theory]
+    [InlineData(1920, 1080, 0.75)]  // Màn hình phụ Full HD cạnh màn hình chính 2560 x 1600.
+    [InlineData(2560, 1600, 1)]
+    [InlineData(1080, 1920, 0.75)]  // Dựng dọc.
+    [InlineData(800, 600, 0.6)]
+    [InlineData(5120, 2880, 1.3)]
+    public void FollowsTheScreen(int width, int height, double ratio) =>
+        Assert.Equal(ratio, DockSize.RatioTo(width, height, 2560, 1600), 3);
+}

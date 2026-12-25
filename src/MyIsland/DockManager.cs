@@ -91,13 +91,28 @@ public sealed class DockManager
     private void CreateDocks()
     {
         CloseDocks();
-        foreach (ScreenInfo screen in ScreenInfo.All())
-        {
-            var dock = new DockWindow(this, screen, _items, _panel);
-            if (_update is not null) dock.ShowUpdate(_update);
-            _docks.Add(dock);
-            dock.Show();
-        }
+        foreach (ScreenInfo screen in ScreenInfo.All()) _docks.Add(CreateDock(screen));
+        _dirty = true;
+    }
+
+    private DockWindow CreateDock(ScreenInfo screen)
+    {
+        var dock = new DockWindow(this, screen, _items, _panel);
+        if (_update is not null) dock.ShowUpdate(_update);
+        dock.Show();
+        return dock;
+    }
+
+    /// <summary>Dựng lại dock của một màn hình sau khi đổi cỡ.</summary>
+    public void Rebuild(ScreenInfo screen)
+    {
+        int index = _docks.FindIndex(d => d.Screen == screen);
+        if (index < 0) return;
+        DockWindow old = _docks[index];
+        _docks[index] = CreateDock(screen);
+        _docks[index].KeepOut();
+        old.Close();
+        _dirty = true;
     }
 
     private void CloseDocks()

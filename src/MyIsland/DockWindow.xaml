@@ -7,6 +7,9 @@
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Segoe UI Variable Text, Segoe UI">
     <Grid x:Name="Stage" MouseRightButtonUp="OnDockRightClick" MouseEnter="OnPointerEnter" MouseLeave="OnPointerLeave" MouseMove="OnPointerMove">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="Zoom" />
+        </Grid.LayoutTransform>
         <Grid.RenderTransform>
             <TranslateTransform x:Name="Slide" />
         </Grid.RenderTransform>
@@ -25,6 +28,9 @@
         <Canvas IsHitTestVisible="False">
             <Border x:Name="Bubble" Background="#E6262629" BorderBrush="#4DFFFFFF" BorderThickness="1" CornerRadius="13"
                     Padding="11,5" Opacity="0">
+                <Border.LayoutTransform>
+                    <ScaleTransform x:Name="BubbleZoom" />
+                </Border.LayoutTransform>
                 <TextBlock x:Name="BubbleText" FontSize="13" MaxWidth="320" TextTrimming="CharacterEllipsis"
                            Foreground="{StaticResource PrimaryText}" />
             </Border>
