@@ -3,7 +3,8 @@ namespace MyIsland;
 /// <summary>Cỡ dock trên từng màn hình.</summary>
 public static class DockSize
 {
-    public const double Step = 1.12;
+    /// <summary>Khoảng người dùng tự chỉnh được, so với cỡ tự động.</summary>
+    public const double MinChosen = 0.6, MaxChosen = 1.8;
 
     private const double ReferenceWidth = 1920; // Màn hình Full HD ở Scale 100%.
     private const double AtReference = 0.86;    // Icon 43 px trên màn hình đó.

@@ -38,7 +38,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="#EB26262C" BorderBrush="{StaticResource GlassEdge}" BorderThickness="1"
+                        <Border Background="#FA232328" BorderBrush="{StaticResource GlassEdge}" BorderThickness="1"
                                 CornerRadius="16" Padding="4" RenderTransformOrigin="0.5,1">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="Pop" />
@@ -72,6 +72,16 @@
                                 <Setter TargetName="Fill" Property="Background" Value="{StaticResource SelectedFill}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Mục menu chứa thanh trượt: không đổi màu khi rê chuột. -->
+        <Style x:Key="PlainMenuItem" TargetType="MenuItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="False" Margin="12,8,12,6" />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

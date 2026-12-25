@@ -55,6 +55,7 @@ public partial class DockWindow : Window
     private bool _light;
     private bool _bubbleShown;
     private double _zoom = 1;
+    private DispatcherTimer? _sizeTimer;
     private int _edgeTicks;
     private int _awayTicks;
 
@@ -65,7 +66,7 @@ public partial class DockWindow : Window
         Screen = screen;
         _dock = items;
         _panel = panel;
-        SetZoom();
+        SetZoom(panel.GetDockSize(screen.Name));
         _glass = new GlassBackdrop(Glass, blur: 2) { VisibleInCaptures = panel.VisibleInCaptures };
 
         _start = Tool("Menu Start", TileArt.Start(), _ => Native.PressWindowsKey());
@@ -92,9 +93,6 @@ public partial class DockWindow : Window
     // Mép trên của thanh dock khi không icon nào phóng to, theo pixel thật.
     private double BarTop => Screen.Bounds.Bottom - (BottomGap + Strip.IconSize + DockTile.DotSpace + Padding_) * _zoom * Screen.Scale;
 
-    /// <summary>Giữ dock hiện một lúc, để người dùng thấy cỡ vừa chỉnh.</summary>
-    public void KeepOut() => _keepOutUntil = DateTime.UtcNow.AddSeconds(3);
-
     /// <summary>Bung bảng ở giữa màn hình này.</summary>
     public PanelAnchor CenterAnchor => new(Screen, Screen.Bounds.Left + Screen.Bounds.Width / 2.0, BarTop);
 
@@ -120,6 +118,7 @@ public partial class DockWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _pointerTimer.Stop();
+        _sizeTimer?.Stop();
         _glass.Stop();
         _dock.Items.CollectionChanged -= OnItemsChanged;
         foreach (DockTile tile in _appTiles.Values) Detach(tile);
@@ -163,9 +162,9 @@ public partial class DockWindow : Window
     }
 
     // Phóng cả thanh dock theo một tỉ lệ để mọi khoảng cách và góc bo đều cân; riêng chữ trên nhãn giữ nguyên cỡ cho dễ đọc.
-    private void SetZoom()
+    private void SetZoom(double chosen)
     {
-        _zoom = DockSize.Combine(DockSize.For(Screen.Bounds.Width, Screen.Bounds.Height, Screen.Scale), _panel.GetDockSize(Screen.Name));
+        _zoom = DockSize.Combine(DockSize.For(Screen.Bounds.Width, Screen.Bounds.Height, Screen.Scale), chosen);
         Zoom.ScaleX = Zoom.ScaleY = _zoom;
         BubbleZoom.ScaleX = BubbleZoom.ScaleY = 1 / _zoom;
     }
@@ -557,11 +556,11 @@ public partial class DockWindow : Window
     private void OnDockRightClick(object sender, MouseButtonEventArgs e)
     {
         var menu = new ContextMenu();
+        menu.Items.Add(CreateSizeItem());
+        menu.Items.Add(new Separator());
         AddCommand(menu, "Hiện khay hệ thống (OneDrive, Zalo...)", _manager.ShowTaskbar);
         AddCommand(menu, "Task Manager", () => Run(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }, "Task Manager"));
         menu.Items.Add(new Separator());
-        AddCommand(menu, "Dock màn hình này lớn hơn", () => Resize(DockSize.Step));
-        AddCommand(menu, "Dock màn hình này nhỏ hơn", () => Resize(1 / DockSize.Step));
         AddCommand(menu, _panel.AutoHide ? "Luôn hiện dock" : "Tự ẩn dock, rê chuột mới hiện", () => _panel.AutoHide = !_panel.AutoHide);
         AddCommand(menu, _panel.VisibleInCaptures ? "Ẩn dock khỏi ảnh chụp màn hình" : "Hiện dock trong ảnh chụp màn hình",
             () => _app.SetVisibleInCaptures(!_panel.VisibleInCaptures));
@@ -577,10 +576,54 @@ public partial class DockWindow : Window
         Open(menu, Bar);
     }
 
-    private void Resize(double change)
+    // Thanh trượt cỡ dock của riêng màn hình này; nhấp đúp vào chữ để về cỡ tự động.
+    private MenuItem CreateSizeItem()
     {
-        _panel.SetDockSize(Screen.Name, Math.Clamp(_panel.GetDockSize(Screen.Name) * change, 0.5, 2));
-        _manager.Rebuild(Screen);
+        var value = new TextBlock { FontSize = 12, Opacity = 0.7, HorizontalAlignment = HorizontalAlignment.Right };
+        var title = new DockPanel { Children = { new TextBlock { Text = "Cỡ dock", FontWeight = FontWeights.SemiBold }, value } };
+        var slider = new Slider
+        {
+            Minimum = DockSize.MinChosen * 100, Maximum = DockSize.MaxChosen * 100, Width = 230, Margin = new Thickness(0, 6, 0, 0),
+            Value = _panel.GetDockSize(Screen.Name) * 100,
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(slider, "DockSizeSlider");
+        void ShowValue() => value.Text = Math.Abs(slider.Value - 100) < 2 ? "Tự động" : $"{Math.Round(slider.Value)}%";
+        ShowValue();
+        slider.ValueChanged += (_, _) =>
+        {
+            // Hút về mức tự động khi kéo tới gần, vì khó dừng đúng 100%.
+            double chosen = Math.Abs(slider.Value - 100) < 2 ? 1 : slider.Value / 100;
+            ShowValue();
+            PreviewSize(chosen);
+        };
+        title.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount == 2) slider.Value = 100;
+        };
+        return new MenuItem
+        {
+            Header = new StackPanel { Children = { title, slider }, Background = Brushes.Transparent },
+            StaysOpenOnClick = true,
+            Focusable = false,
+            Style = (Style)FindResource("PlainMenuItem"),
+        };
+    }
+
+    // Đang kéo thì chỉ phóng cả thanh dock cho nhẹ; dừng tay mới lưu và vẽ lại icon đúng cỡ cho nét.
+    private void PreviewSize(double chosen)
+    {
+        SetZoom(chosen);
+        Place();
+        Bar.Width = Strip.CurrentWidth + Padding_ * 2;
+        _sizeTimer?.Stop();
+        _sizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _sizeTimer.Tick += (_, _) =>
+        {
+            _sizeTimer.Stop();
+            _panel.SetDockSize(Screen.Name, chosen);
+            FitIcons();
+        };
+        _sizeTimer.Start();
     }
 
     private static void AddCommand(ContextMenu menu, string text, Action action)
