@@ -6,9 +6,12 @@
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
-    <Grid x:Name="Root" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+    <Grid x:Name="Root" AllowDrop="True" Opacity="0" RenderTransformOrigin="0.5,1" DragOver="OnDragOver" Drop="OnDrop">
         <Grid.RenderTransform>
-            <TranslateTransform x:Name="Slide" />
+            <TransformGroup>
+                <ScaleTransform x:Name="Grow" ScaleX="0.96" ScaleY="0.96" />
+                <TranslateTransform x:Name="Slide" Y="14" />
+            </TransformGroup>
         </Grid.RenderTransform>
         <Border x:Name="Glass" CornerRadius="22" />
         <Border CornerRadius="22" Background="{StaticResource GlassTint}"

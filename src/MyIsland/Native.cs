@@ -10,12 +10,9 @@ namespace MyIsland;
 /// <summary>Các lời gọi Windows API mà WPF không có sẵn.</summary>
 internal static class Native
 {
-    private const int GWL_STYLE = -16;
     private const int GWL_EXSTYLE = -20;
-    private const int WS_CAPTION = 0x00C00000;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
-    private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const uint SHGFI_ICON = 0x000000100;
     private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
     private const uint FILE_ATTRIBUTE_NORMAL = 0x80;
@@ -25,13 +22,6 @@ internal static class Native
     private const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     private const int HALFTONE = 4;
     private const uint SRCCOPY = 0x00CC0020;
-
-    // Màn hình nền và các lớp phủ của Windows cũng chiếm cả màn hình nhưng không phải app toàn màn hình.
-    private static readonly HashSet<string> ShellClasses =
-    [
-        "Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow",
-        "MultitaskingViewFrame", "XamlExplorerHostIslandWindow", "ForegroundStaging",
-    ];
 
     /// <summary>Ẩn khỏi Alt+Tab.</summary>
     public static void HideFromAltTab(IntPtr hwnd) =>
@@ -90,31 +80,16 @@ internal static class Native
         }
     }
 
+    /// <summary>Đặt vị trí (và cỡ, nếu có) theo pixel thật, không đổi thứ tự hay focus.</summary>
+    public static void Place(IntPtr hwnd, double x, double y, double? width = null, double? height = null)
+    {
+        const uint noSize = 1, noZOrder = 4, noActivate = 0x10;
+        SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y),
+            (int)Math.Round(width ?? 0), (int)Math.Round(height ?? 0), noZOrder | noActivate | (width is null ? noSize : 0));
+    }
+
     public static Point? GetCursorPosition() =>
         GetCursorPos(out POINT p) ? new Point(p.X, p.Y) : null;
-
-    /// <summary>App đang dùng có phủ kín màn hình chứa đảo hay không.</summary>
-    public static bool IsFullscreenAppOnSameMonitor(IntPtr island)
-    {
-        IntPtr window = GetForegroundWindow();
-        if (window == IntPtr.Zero || window == island) return false;
-
-        IntPtr monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-        if (monitor != MonitorFromWindow(island, MONITOR_DEFAULTTONEAREST)) return false;
-
-        var className = new StringBuilder(256);
-        GetClassName(window, className, className.Capacity);
-        if (ShellClasses.Contains(className.ToString())) return false;
-
-        // Khi taskbar tự ẩn, cửa sổ phóng to bình thường cũng phủ kín màn hình.
-        bool hasCaption = (GetWindowLong(window, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
-        if (IsZoomed(window) && hasCaption) return false;
-
-        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetWindowRect(window, out RECT r) || !GetMonitorInfo(monitor, ref info)) return false;
-        RECT m = info.rcMonitor;
-        return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
-    }
 
     public static bool IsLeftButtonDown() => (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
 
@@ -302,18 +277,6 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X; public int Y; }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MONITORINFO
-    {
-        public int cbSize;
-        public RECT rcMonitor;
-        public RECT rcWork;
-        public uint dwFlags;
-    }
-
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct SHFILEINFO
     {
@@ -363,17 +326,14 @@ internal static class Native
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
-    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
-    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
-    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
-    private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
     [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int maxCount);
     [DllImport("shell32.dll", EntryPoint = "SHGetFileInfoW", CharSet = CharSet.Unicode)]

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Windows.Media;
 
 namespace MyIsland;
 
@@ -11,12 +12,38 @@ public sealed record DockPin(AppIdentity App, string Name, string Arguments = ""
 public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChanged
 {
     private IReadOnlyList<AppWindow> _windows = [];
+    private ImageSource? _icon;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public AppIdentity App { get; } = app;
     public string Name { get; } = name;
     public string Arguments { get; init; } = "";
+
+    /// <summary>null khi còn đang nạp.</summary>
+    public ImageSource? Icon
+    {
+        get => _icon;
+        private set
+        {
+            _icon = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
+        }
+    }
+
+    /// <summary>Lấy icon của app và vẽ lại theo khuôn, ở luồng nền vì có thể mất vài trăm mili giây.</summary>
+    public async Task LoadIconAsync()
+    {
+        try
+        {
+            Icon = await Native.RunOnStaThread(() => TileArt.ForApp(App));
+        }
+        catch (Exception ex)
+        {
+            Storage.Log(ex);
+        }
+    }
+
     public bool IsPinned { get; set; }
     public bool IsRunning => _windows.Count > 0;
 
@@ -43,14 +70,20 @@ public sealed class DockItems
         _pins = Storage.Load<List<DockPin>>(FileName);
         if (_pins.Count == 0) _pins = ReadTaskbarPins();
         foreach (DockPin pin in _pins)
-            Items.Add(new DockItem(pin.App, pin.Name) { IsPinned = true, Arguments = pin.Arguments });
+            Add(new DockItem(pin.App, pin.Name) { IsPinned = true, Arguments = pin.Arguments });
     }
 
     public ObservableCollection<DockItem> Items { get; } = [];
 
-    public void Refresh()
+    private void Add(DockItem item)
     {
-        var running = AppWindows.GetAll().GroupBy(w => w.App).ToDictionary(g => g.Key, g => (IReadOnlyList<AppWindow>)[.. g]);
+        Items.Add(item);
+        _ = item.LoadIconAsync();
+    }
+
+    public void Update(List<AppWindow> openWindows)
+    {
+        var running = openWindows.GroupBy(w => w.App).ToDictionary(g => g.Key, g => (IReadOnlyList<AppWindow>)[.. g]);
         for (int i = Items.Count - 1; i >= 0; i--)
         {
             DockItem item = Items[i];
@@ -59,7 +92,7 @@ public sealed class DockItems
             if (!item.IsPinned && !item.IsRunning) Items.RemoveAt(i);
         }
         foreach (var (app, windows) in running)
-            Items.Add(new DockItem(app, app.LoadName()) { Windows = windows });
+            Add(new DockItem(app, app.LoadName()) { Windows = windows });
     }
 
     public void SetPinned(DockItem item, bool pinned)

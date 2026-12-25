@@ -12,6 +12,8 @@ public partial class ToastWindow : Window
     private readonly GlassBackdrop _glass;
     private readonly DispatcherTimer _timer = new();
     private Action? _clicked;
+    private IntPtr _hwnd;
+    private PanelAnchor _anchor;
 
     public ToastWindow()
     {
@@ -20,7 +22,8 @@ public partial class ToastWindow : Window
         _timer.Tick += (_, _) => HideNow();
     }
 
-    public Func<double> DockTop { get; set; } = () => SystemParameters.WorkArea.Bottom;
+    /// <summary>Chỗ hiện tin: phía trên dock của màn hình đang có chuột.</summary>
+    public Func<PanelAnchor> Anchor { get; set; } = null!;
 
     public bool VisibleInCaptures
     {
@@ -36,15 +39,21 @@ public partial class ToastWindow : Window
         _timer.Stop();
         _timer.Interval = TimeSpan.FromSeconds(seconds);
         _timer.Start();
-        if (IsVisible) return;
+        _anchor = Anchor();
+        if (IsVisible)
+        {
+            Place();
+            return;
+        }
         Show();
+        Place();
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        IntPtr hwnd = _hwnd = new WindowInteropHelper(this).Handle;
         Native.HideFromAltTab(hwnd);
         Native.SetNoActivate(hwnd, true);
         _glass.Start(hwnd);
@@ -56,10 +65,20 @@ public partial class ToastWindow : Window
         Hide();
     }
 
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => Place();
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
-        Left = (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2;
-        Top = DockTop() - ActualHeight - 12;
+        base.OnDpiChanged(oldDpi, newDpi);
+        Dispatcher.InvokeAsync(Place);
+    }
+
+    private void Place()
+    {
+        double scale = _anchor.Screen.Scale;
+        if (_hwnd == IntPtr.Zero || scale <= 0) return;
+        Native.Place(_hwnd, _anchor.Screen.Bounds.Left + (_anchor.Screen.Bounds.Width - ActualWidth * scale) / 2,
+            _anchor.Bottom - (ActualHeight + 12) * scale);
     }
 
     private void OnClick(object sender, MouseButtonEventArgs e)

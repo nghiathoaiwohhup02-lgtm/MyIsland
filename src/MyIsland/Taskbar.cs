@@ -17,20 +17,30 @@ public static class Taskbar
     private const uint SPI_SETWORKAREA = 0x2F;
     private const uint ABM_GETSTATE = 4;
     private const long ABS_AUTOHIDE = 1;
-    private static readonly RateLimiter _limiter = new(max: 6, windowMs: 10_000);
+    private static readonly RateLimiter _limiter = new(max: 12, windowMs: 10_000);
 
-    private static IntPtr Handle => FindWindow("Shell_TrayWnd", null);
+    private static IntPtr Main => FindWindow("Shell_TrayWnd", null);
+
+    // Taskbar chính và taskbar ở các màn hình phụ.
+    private static List<IntPtr> All()
+    {
+        var bars = new List<IntPtr>();
+        if (Main is var main && main != IntPtr.Zero) bars.Add(main);
+        IntPtr next = IntPtr.Zero;
+        while ((next = FindWindowEx(IntPtr.Zero, next, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) bars.Add(next);
+        return bars;
+    }
 
     public static void Hide()
     {
-        IntPtr taskbar = Handle;
-        if (taskbar != IntPtr.Zero && IsWindowVisible(taskbar)) ShowWindow(taskbar, SW_HIDE);
+        foreach (IntPtr bar in All())
+            if (IsWindowVisible(bar)) ShowWindow(bar, SW_HIDE);
     }
 
-    public static void Show()
+    public static void Show(bool mainOnly = false)
     {
-        IntPtr taskbar = Handle;
-        if (taskbar != IntPtr.Zero && !IsWindowVisible(taskbar)) ShowWindow(taskbar, SW_SHOWNA);
+        foreach (IntPtr bar in mainOnly ? [Main] : All())
+            if (bar != IntPtr.Zero && !IsWindowVisible(bar)) ShowWindow(bar, SW_SHOWNA);
     }
 
     /// <summary>
@@ -39,10 +49,12 @@ public static class Taskbar
     /// </summary>
     public static void FreeSpace()
     {
-        if (!TryGetScreen(out Rectangle screen, out Rectangle work, out Rectangle bar)) return;
-        Rectangle wider = WorkArea.Without(screen, work, bar);
-        if (wider == work || !_limiter.TryPass(Environment.TickCount64)) return;
-        SetWorkArea(work, wider);
+        foreach (IntPtr taskbar in All())
+        {
+            if (!TryGetScreen(taskbar, out Rectangle screen, out Rectangle work, out Rectangle bar)) continue;
+            Rectangle wider = WorkArea.Without(screen, work, bar);
+            if (wider != work && _limiter.TryPass(Environment.TickCount64)) SetWorkArea(work, wider);
+        }
     }
 
     /// <summary>Chừa lại chỗ cho taskbar khi nó hiện ra.</summary>
@@ -50,15 +62,19 @@ public static class Taskbar
     {
         var data = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
         bool autoHides = (SHAppBarMessage(ABM_GETSTATE, ref data).ToInt64() & ABS_AUTOHIDE) != 0;
-        if (autoHides || !TryGetScreen(out Rectangle screen, out Rectangle work, out Rectangle bar)) return;
-        Rectangle smaller = WorkArea.With(screen, work, bar);
-        if (smaller != work) SetWorkArea(work, smaller);
+        if (autoHides) return;
+        foreach (IntPtr taskbar in All())
+        {
+            if (!TryGetScreen(taskbar, out Rectangle screen, out Rectangle work, out Rectangle bar)) continue;
+            Rectangle smaller = WorkArea.With(screen, work, bar);
+            if (smaller != work) SetWorkArea(work, smaller);
+        }
     }
 
     /// <summary>Chuột đang ở trên taskbar, hoặc đang mở một menu hay khay của nó.</summary>
     public static bool IsInUse()
     {
-        if (GetWindowRect(Handle, out RECT r) && Native.GetCursorPosition() is { } p
+        if (GetWindowRect(Main, out RECT r) && Native.GetCursorPosition() is { } p
             && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom) return true;
         var name = new StringBuilder(128);
         GetClassName(GetForegroundWindow(), name, name.Capacity);
@@ -72,11 +88,10 @@ public static class Taskbar
         if (SystemParametersInfo(SPI_SETWORKAREA, 0, ref rect, 0)) AppWindows.FollowWorkArea(old, now);
     }
 
-    private static bool TryGetScreen(out Rectangle screen, out Rectangle work, out Rectangle bar)
+    private static bool TryGetScreen(IntPtr taskbar, out Rectangle screen, out Rectangle work, out Rectangle bar)
     {
         screen = work = bar = default;
-        IntPtr taskbar = Handle;
-        if (taskbar == IntPtr.Zero || !GetWindowRect(taskbar, out RECT r)) return false;
+        if (!GetWindowRect(taskbar, out RECT r)) return false;
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(MonitorFromWindow(taskbar, 2), ref info)) return false;
         bar = r.ToRectangle();
@@ -138,6 +153,8 @@ public static class Taskbar
 
     [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string className, string? title);
+    [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? title);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);

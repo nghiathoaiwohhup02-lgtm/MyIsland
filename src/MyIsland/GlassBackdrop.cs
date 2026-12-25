@@ -63,7 +63,9 @@ public sealed class GlassBackdrop
         _timer.Start();
     }
 
-    /// <summary>Đảo đang mở thì cập nhật nhanh hơn.</summary>
+    public void Stop() => _timer.Stop();
+
+    /// <summary>Đang được dùng thì cập nhật nhanh hơn.</summary>
     public void SetFast(bool fast)
     {
         _fast = fast;
@@ -76,17 +78,29 @@ public sealed class GlassBackdrop
 
     private async Task RefreshAsync()
     {
-        if (_busy || !_surface.IsVisible) return;
+        if (_busy || !_surface.IsVisible || !TryGetArea(out Int32Rect area)) return;
         _busy = true;
         try
         {
             if (_visibleInCaptures)
             {
                 Native.SetExcludedFromCapture(_hwnd, true);
-                await Task.Delay(50); // Chờ Windows vẽ lại màn hình không có đảo.
+                await Task.Delay(50); // Chờ Windows vẽ lại màn hình không có dock.
             }
-            Capture();
+            // Đọc màn hình mất vài mili giây; làm ở luồng nền để chuyển động không bị khựng.
+            byte[] last = _lastRaw;
+            Frame? frame = await Task.Run(() => Capture(area, last));
             if (_visibleInCaptures) Native.SetExcludedFromCapture(_hwnd, false);
+            if (frame is null) return;
+
+            _lastRaw = frame.Raw;
+            _brush.ImageSource = frame.Image;
+            if (_surface.Background != _brush) _surface.Background = _brush;
+            // Hai ngưỡng khác nhau để không đổi qua đổi lại khi độ sáng ở lưng chừng.
+            bool light = _isLight ? frame.Brightness > 0.6 : frame.Brightness > 0.72;
+            if (light == _isLight) return;
+            _isLight = light;
+            LightChanged?.Invoke(light);
         }
         finally
         {
@@ -94,36 +108,32 @@ public sealed class GlassBackdrop
         }
     }
 
-    private void Capture()
+    private bool TryGetArea(out Int32Rect area)
     {
-        if (PresentationSource.FromVisual(_surface) is not HwndSource) return;
+        area = default;
+        if (PresentationSource.FromVisual(_surface) is not HwndSource) return false;
         Point topLeft = _surface.PointToScreen(new Point(0, 0));
         Point bottomRight = _surface.PointToScreen(new Point(_surface.ActualWidth, _surface.ActualHeight));
-        var area = new Int32Rect((int)topLeft.X, (int)topLeft.Y,
-            (int)(bottomRight.X - topLeft.X), (int)(bottomRight.Y - topLeft.Y));
-        if (area.Width <= 0 || area.Height <= 0) return;
+        int width = (int)(bottomRight.X - topLeft.X), height = (int)(bottomRight.Y - topLeft.Y);
+        if (width <= 0 || height <= 0) return false;
+        area = new Int32Rect((int)topLeft.X, (int)topLeft.Y, width, height);
+        return true;
+    }
 
+    private sealed record Frame(byte[] Raw, BitmapSource Image, double Brightness);
+
+    // Trả về null khi màn hình phía sau không đổi, khỏi phải vẽ lại.
+    private static Frame? Capture(Int32Rect area, byte[] last)
+    {
         int width = Math.Max(4, area.Width / Shrink), height = Math.Max(4, area.Height / Shrink);
-        byte[] pixels = new byte[width * height * 4];
-        if (!Native.CaptureScreen(area, width, height, pixels)) return;
+        byte[] raw = new byte[width * height * 4];
+        if (!Native.CaptureScreen(area, width, height, raw) || raw.AsSpan().SequenceEqual(last)) return null;
 
-        // Màn hình phía sau không đổi thì khỏi vẽ lại.
-        if (pixels.AsSpan().SequenceEqual(_lastRaw) && _surface.Background == _brush) return;
-        _lastRaw = (byte[])pixels.Clone();
-
+        byte[] pixels = (byte[])raw.Clone();
         Blur.Apply(pixels, width, height, 2);
         Blur.Saturate(pixels, 1.35);
-        // Hai ngưỡng khác nhau để không đổi qua đổi lại khi độ sáng ở lưng chừng.
-        double brightness = Blur.Brightness(pixels);
-        bool light = _isLight ? brightness > 0.6 : brightness > 0.72;
-        if (light != _isLight)
-        {
-            _isLight = light;
-            LightChanged?.Invoke(light);
-        }
         BitmapSource image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
         image.Freeze();
-        _brush.ImageSource = image;
-        _surface.Background = _brush;
+        return new Frame(raw, image, Blur.Brightness(pixels));
     }
 }

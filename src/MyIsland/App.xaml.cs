@@ -11,7 +11,7 @@ public partial class App : Application
     private Mutex? _singleInstance;
     private Forms.NotifyIcon? _tray;
     private PanelWindow? _panel;
-    private DockWindow? _dock;
+    private DockManager? _dock;
     private ToastWindow? _toast;
     private Forms.ToolStripMenuItem? _capturesMenu;
     private Forms.ToolStripMenuItem? _dockMenu;
@@ -62,8 +62,8 @@ public partial class App : Application
             return;
         }
 
-        _panel = new PanelWindow { DockTop = DockTop };
-        _toast = new ToastWindow { DockTop = DockTop, VisibleInCaptures = _panel.VisibleInCaptures };
+        _panel = new PanelWindow { DefaultAnchor = AnchorAtCursor };
+        _toast = new ToastWindow { Anchor = AnchorAtCursor, VisibleInCaptures = _panel.VisibleInCaptures };
         _panel.Notified += (glyph, text) => ShowToast(glyph, text, seconds: 10);
         _panel.UpdateRequested += ApplyUpdate;
         _panel.TrayRequested += () => _dock?.ShowTaskbar();
@@ -78,7 +78,12 @@ public partial class App : Application
         if (Installer.IsRunningInstalled) StartUpdateChecks();
     }
 
-    private double DockTop() => _dock?.BarTop ?? SystemParameters.WorkArea.Bottom;
+    private PanelAnchor AnchorAtCursor()
+    {
+        if (_dock?.AnchorAtCursor() is { } anchor) return anchor;
+        ScreenInfo screen = ScreenInfo.AtCursor();
+        return new PanelAnchor(screen, screen.Bounds.Left + screen.Bounds.Width / 2.0, screen.WorkArea.Bottom);
+    }
 
     public void ShowToast(string glyph, string text, double seconds = 4, Action? clicked = null) =>
         _toast?.Show(glyph, text, seconds, clicked);
@@ -102,15 +107,15 @@ public partial class App : Application
         if (enabled == _dock is not null) return;
         if (enabled)
         {
-            _dock = new DockWindow(_panel);
-            _dock.Show();
+            _dock = new DockManager(_panel);
+            _dock.Start();
             if (_updater.ReadyVersion is { } version) _dock.ShowUpdate(version.ToString());
         }
         else
         {
-            DockWindow closing = _dock!;
+            DockManager closing = _dock!;
             _dock = null;
-            closing.Close();
+            closing.Stop();
             ShowToast("\uE946", "Đã trả lại taskbar. Mở MyIsland bằng Alt+Space hoặc biểu tượng ở khay hệ thống", seconds: 8);
         }
     }

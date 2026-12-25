@@ -79,6 +79,21 @@ jobs:
         shell: pwsh
         run: ./.github/install-check.ps1
 
+  two-screens:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    continue-on-error: true
+    steps:
+      - name: Try a virtual second screen
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Write-Host "INFO before: $([System.Windows.Forms.Screen]::AllScreens.Count) screen(s)"
+          Get-PnpDevice -Class Display,Monitor -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "INFO $($_.Class) $($_.Status) $($_.FriendlyName)" }
+          $w = Get-Command winget -ErrorAction SilentlyContinue; Write-Host "INFO winget: $($w.Source)"
+          if ($w) { winget search 'virtual display' --accept-source-agreements --disable-interactivity | ForEach-Object { Write-Host "INFO $_" } }
+          if ($w) { winget show --id VirtualDrivers.Virtual-Display-Driver --accept-source-agreements --disable-interactivity | ForEach-Object { Write-Host "INFO $_" } }
+
   # Khi mã vào main với số phiên bản mới: phát hành đúng file đã qua mọi kiểm tra, để app trên máy báo cập nhật.
   release:
     if: github.ref == 'refs/heads/main'

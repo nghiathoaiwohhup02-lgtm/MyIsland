@@ -130,6 +130,9 @@ public static class TileArt
         dc.DrawText(label, new Point(center.X - label.Width / 2, center.Y - label.Height / 2));
     });
 
+    /// <summary>Thu nhỏ sẵn về đúng cỡ lớn nhất sẽ hiện, để lúc phóng to thu nhỏ không phải tính lại độ nét.</summary>
+    public static ImageSource Fit(ImageSource icon, int pixels) => Render(dc => dc.DrawImage(icon, new Rect(0, 0, pixels, pixels)), pixels);
+
     public static bool HasCustom(AppIdentity app) => File.Exists(CustomPath(app));
 
     /// <summary>Dùng ảnh người dùng chọn làm icon; null là bỏ và dùng lại icon mặc định.</summary>
@@ -205,12 +208,12 @@ public static class TileArt
         });
     }
 
-    private static ImageSource Render(Action<DrawingContext> draw)
+    private static ImageSource Render(Action<DrawingContext> draw, int size = Size)
     {
         var visual = new DrawingVisual();
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         using (DrawingContext dc = visual.RenderOpen()) draw(dc);
-        var bitmap = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;

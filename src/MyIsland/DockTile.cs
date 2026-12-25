@@ -18,16 +18,22 @@ public sealed class DockTile : Button
         VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1),
     };
     private readonly TranslateTransform _bounce = new();
+    private readonly ScaleTransform _press = new();
+    private readonly int _pixels;
+    private bool _pressed;
 
-    public DockTile(string label, ImageSource icon)
+    /// <param name="pixels">Cỡ lớn nhất icon sẽ hiện, theo pixel thật.</param>
+    public DockTile(string label, ImageSource? icon, int pixels)
     {
+        _pixels = pixels;
         Focusable = false;
         AllowDrop = true;
         Template = PlainTemplate;
-        _image.Source = icon;
+        Icon = icon;
         _image.Margin = new Thickness(0, 0, 0, DotSpace);
-        _image.RenderTransform = _bounce;
-        RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.HighQuality);
+        _image.RenderTransformOrigin = new Point(0.5, 0.5);
+        _image.RenderTransform = new TransformGroup { Children = { _press, _bounce } };
+        RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.Linear);
         Content = new Grid { Background = Brushes.Transparent, Children = { _image, _dot } };
         Label = label;
     }
@@ -36,6 +42,7 @@ public sealed class DockTile : Button
     public double Scale { get; set; } = 0.05;
 
     public DockItem? Item { get; init; }
+    public System.ComponentModel.PropertyChangedEventHandler? ItemChanged { get; set; }
 
     public string Label
     {
@@ -43,9 +50,9 @@ public sealed class DockTile : Button
         set => AutomationProperties.SetName(this, value);
     }
 
-    public ImageSource Icon
+    public ImageSource? Icon
     {
-        set => _image.Source = value;
+        set => _image.Source = value is null ? null : TileArt.Fit(value, _pixels);
     }
 
     public bool IsRunning
@@ -56,6 +63,36 @@ public sealed class DockTile : Button
     public Brush DotColor
     {
         set => _dot.Fill = value;
+    }
+
+    protected override void OnPreviewMouseLeftButtonDown(System.Windows.Input.MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseLeftButtonDown(e);
+        Press(0.86, 0.72, TimeSpan.FromMilliseconds(90), new CubicEase { EasingMode = EasingMode.EaseOut });
+    }
+
+    protected override void OnPreviewMouseLeftButtonUp(System.Windows.Input.MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseLeftButtonUp(e);
+        Release();
+    }
+
+    protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_pressed) Release();
+    }
+
+    private void Release() =>
+        Press(1, 1, TimeSpan.FromMilliseconds(320), new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.7 });
+
+    private void Press(double scale, double opacity, TimeSpan duration, IEasingFunction easing)
+    {
+        _pressed = scale < 1;
+        var animation = new DoubleAnimation(scale, duration) { EasingFunction = easing };
+        _press.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+        _press.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+        _image.BeginAnimation(OpacityProperty, new DoubleAnimation(opacity, TimeSpan.FromMilliseconds(120)));
     }
 
     public void Bounce()
@@ -86,6 +123,9 @@ public sealed class DockStrip : Panel
 
     /// <summary>Bề rộng khi không icon nào phóng to.</summary>
     public double RestWidth => InternalChildren.Cast<UIElement>().Sum(c => c is DockTile ? IconSize : SeparatorWidth);
+
+    /// <summary>Bề rộng với độ phóng to hiện tại.</summary>
+    public double CurrentWidth => InternalChildren.Cast<UIElement>().Sum(c => c is DockTile t ? IconSize * t.Scale : SeparatorWidth);
 
     private Size SizeOf(UIElement child) => child is DockTile tile
         ? new Size(IconSize * tile.Scale, IconSize * tile.Scale + DockTile.DotSpace)

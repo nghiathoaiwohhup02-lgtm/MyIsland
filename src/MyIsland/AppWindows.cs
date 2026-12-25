@@ -40,12 +40,18 @@ public sealed record AppIdentity(string Target, bool IsPackaged)
     public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Target);
 }
 
+/// <summary>Thứ đang nằm trên chỗ của dock: không gì, một cửa sổ phóng to, hay app toàn màn hình.</summary>
+public enum ScreenCover { None, Window, Fullscreen }
+
 public sealed record AppWindow(IntPtr Handle, string Title, AppIdentity App);
 
 /// <summary>Các cửa sổ sẽ xuất hiện trên taskbar.</summary>
 public static class AppWindows
 {
+    private const int GWL_STYLE = -16;
     private const int GWL_EXSTYLE = -20;
+    private const int WS_CAPTION = 0x00C00000;
+    private const int WS_EX_TRANSPARENT = 0x20;
     private const int WS_EX_TOOLWINDOW = 0x80;
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WS_EX_APPWINDOW = 0x40000;
@@ -55,6 +61,12 @@ public static class AppWindows
     private const uint WM_CLOSE = 0x10;
     private const int SW_MINIMIZE = 6;
     private const int SW_RESTORE = 9;
+
+    private static readonly HashSet<string> ShellClasses =
+    [
+        "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "MultitaskingViewFrame",
+        "XamlExplorerHostIslandWindow", "ForegroundStaging",
+    ];
 
     // Mã ứng dụng của một cửa sổ không đổi, nên chỉ cần hỏi Windows một lần.
     private static readonly Dictionary<(IntPtr, uint), AppIdentity?> Known = [];
@@ -79,26 +91,39 @@ public static class AppWindows
     }
 
     /// <summary>
-    /// Có cửa sổ phóng to, hoặc xếp sát mép dưới, trên màn hình chính không. Cửa sổ nằm sau màn hình nền
-    /// (sau khi nhấn Win+D) không tính.
+    /// Cửa sổ nào đang chiếm chỗ của dock trên màn hình này. Cửa sổ nằm sau màn hình nền (sau khi nhấn Win+D) không tính.
     /// </summary>
-    public static bool IsBottomCovered()
+    public static ScreenCover CoverOf(System.Drawing.Rectangle screen)
     {
-        System.Drawing.Rectangle screen = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
-        bool covered = false;
+        var result = ScreenCover.None;
+        bool isFront = true;
         EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
             var name = new StringBuilder(64);
             GetClassName(hwnd, name, name.Capacity);
-            if (name.ToString() is "Progman" or "WorkerW") return false;
-            if (!BelongsOnTaskbar(hwnd) || !GetWindowRect(hwnd, out RECT r)) return true;
-            int middle = (r.Left + r.Right) / 2;
-            bool onScreen = middle >= screen.Left && middle < screen.Right && r.Top < screen.Bottom && r.Bottom > screen.Top;
-            covered = onScreen && (IsZoomed(hwnd) || (r.Bottom >= screen.Bottom - 2 && r.Top < screen.Bottom - 200));
-            return !covered;
+            string className = name.ToString();
+            if (className is "Progman" or "WorkerW") return false;
+            // Lớp phủ của Windows, cửa sổ của MyIsland và các lớp phủ trong suốt không chiếm chỗ.
+            if (ShellClasses.Contains(className) || (GetWindowLong(hwnd, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) != 0
+                || IsCloaked(hwnd) || !GetWindowRect(hwnd, out RECT r) || r.Right - r.Left < 40 || r.Bottom - r.Top < 40) return true;
+            int middle = (r.Left + r.Right) / 2, middleY = (r.Top + r.Bottom) / 2;
+            if (!screen.Contains(middle, middleY)) return true;
+
+            bool zoomed = IsZoomed(hwnd), hasCaption = (GetWindowLong(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+            bool fills = r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom;
+            // Cửa sổ phóng to bình thường cũng phủ kín màn hình; toàn màn hình thật thì không còn thanh tiêu đề.
+            if (isFront && fills && !(zoomed && hasCaption))
+            {
+                result = ScreenCover.Fullscreen;
+                return false;
+            }
+            isFront = false;
+            if (!zoomed && !(r.Bottom >= screen.Bottom - 2 && r.Top < screen.Bottom - 200)) return true;
+            result = ScreenCover.Window;
+            return false;
         }, IntPtr.Zero);
-        return covered;
+        return result;
     }
 
     /// <summary>
@@ -141,9 +166,12 @@ public static class AppWindows
         int style = GetWindowLong(hwnd, GWL_EXSTYLE);
         if ((style & WS_EX_APPWINDOW) == 0
             && ((style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) != 0 || GetWindow(hwnd, GW_OWNER) != IntPtr.Zero)) return false;
-        // Cửa sổ ở màn hình ảo khác, hoặc app Store đang ngủ.
-        return DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) != 0 || cloaked == 0;
+        return !IsCloaked(hwnd);
     }
+
+    // Cửa sổ ở màn hình ảo khác, hoặc app Store đang ngủ.
+    private static bool IsCloaked(IntPtr hwnd) =>
+        DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
 
     private static AppIdentity? Identify(IntPtr hwnd, uint processId)
     {

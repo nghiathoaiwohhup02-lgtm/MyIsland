@@ -15,6 +15,8 @@ public enum PanelTab { Music, Search, Launch, Notes, Tasks, Calendar, Clipboard,
 public partial class PanelWindow : Window
 {
     private const double GapAboveDock = 10;
+    private const double PanelWidth = 660;
+    private const double PanelHeight = 330;
     private const int SearchHotKey = 1;
     private const int WM_HOTKEY = 0x0312;
     private const int WM_CLIPBOARDUPDATE = 0x031D;
@@ -30,6 +32,8 @@ public partial class PanelWindow : Window
     private IntPtr _previousWindow;
     private DateTime _lastInUse;
     private bool _openedByDrag;
+    private bool _isOpen;
+    private PanelAnchor _anchor;
 
     public PanelWindow()
     {
@@ -63,14 +67,16 @@ public partial class PanelWindow : Window
     public event Action? UpdateRequested;
     public event Action? TrayRequested;
     public event Action? NowPlayingChanged;
+    /// <summary>Bảng vừa mở hoặc vừa đóng.</summary>
+    public event Action? OpenChanged;
     /// <summary>Tin cần báo cho người dùng: icon và nội dung.</summary>
     public event Action<string, string>? Notified;
 
     public MediaInfo? NowPlaying { get; private set; }
     public string? Countdown => Widgets.Remaining is null ? null : Widgets.FormatRemaining();
 
-    /// <summary>Mép trên của dock (đơn vị WPF); bảng nằm ngay phía trên.</summary>
-    public Func<double> DockTop { get; set; } = () => SystemParameters.WorkArea.Bottom;
+    /// <summary>Chỗ bung ra khi mở bằng phím tắt.</summary>
+    public Func<PanelAnchor> DefaultAnchor { get; set; } = null!;
 
     public bool? UseDock
     {
@@ -116,31 +122,48 @@ public partial class PanelWindow : Window
         UpdateButton.Visibility = Visibility.Visible;
     }
 
-    /// <summary>Mở một tab phía trên <paramref name="centerX"/>; đang mở đúng tab đó thì đóng lại.</summary>
-    public void Toggle(PanelTab tab, double? centerX = null)
+    public bool IsOpenOn(ScreenInfo screen) => _isOpen && _anchor.Screen.Bounds == screen.Bounds;
+
+    /// <summary>Mở một tab phía trên <paramref name="anchor"/>; đang mở đúng tab đó thì đóng lại.</summary>
+    public void Toggle(PanelTab tab, PanelAnchor? anchor = null)
     {
-        if (IsVisible && _tabs[(int)tab].Tab.IsChecked == true) ClosePanel();
-        else Open(tab, centerX);
+        bool sameScreen = anchor is null || IsOpenOn(anchor.Value.Screen);
+        if (_isOpen && sameScreen && _tabs[(int)tab].Tab.IsChecked == true) ClosePanel();
+        else Open(tab, anchor);
     }
 
-    public void Open(PanelTab tab, double? centerX = null, bool takeKeyboard = true)
+    public void Open(PanelTab tab, PanelAnchor? anchor = null, bool takeKeyboard = true)
     {
         _tabs[(int)tab].Tab.IsChecked = true;
         _lastInUse = DateTime.UtcNow;
         _openedByDrag = !takeKeyboard;
-        double screen = SystemParameters.PrimaryScreenWidth;
-        Left = Math.Clamp((centerX ?? screen / 2) - Width / 2, 8, Math.Max(8, screen - Width - 8));
-        Top = DockTop() - GapAboveDock - Height;
-
-        if (!IsVisible)
+        PanelAnchor target = anchor ?? DefaultAnchor();
+        bool glide = _isOpen && target.Screen.Bounds == _anchor.Screen.Bounds;
+        _anchor = target;
+        double left = TargetLeft();
+        if (glide)
         {
-            _previousWindow = Native.GetForegroundWindow();
+            // Đang mở thì trượt sang chỗ icon vừa bấm thay vì nhảy tới.
+            BeginAnimation(PixelLeftProperty, new DoubleAnimation(left, TimeSpan.FromMilliseconds(260))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+            });
+        }
+        else
+        {
+            BeginAnimation(PixelLeftProperty, null);
+            PixelLeft = left;
+            Place();
+        }
+
+        if (!_isOpen)
+        {
+            _isOpen = true;
+            if (!IsVisible) _previousWindow = Native.GetForegroundWindow();
             Show();
+            Place();
             _glass.SetFast(true);
-            var duration = TimeSpan.FromMilliseconds(200);
-            var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration));
-            Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(24, 0, duration) { EasingFunction = easing });
+            Animate(opening: true);
         }
         if (!takeKeyboard) return;
         Native.TakeForeground(_hwnd);
@@ -151,15 +174,63 @@ public partial class PanelWindow : Window
 
     public void ClosePanel()
     {
-        if (!IsVisible) return;
+        if (!_isOpen) return;
+        _isOpen = false;
         Notes.Save();
         bool hadKeyboard = HasKeyboard;
         Keyboard.ClearFocus();
-        Hide();
         _glass.SetFast(false);
+        Animate(opening: false);
         // Trả bàn phím về app đang dùng trước đó, trừ khi người dùng vừa chọn app khác.
         if (hadKeyboard && _previousWindow != IntPtr.Zero) Native.SetForegroundWindow(_previousWindow);
         _previousWindow = IntPtr.Zero;
+        OpenChanged?.Invoke();
+    }
+
+    private void Animate(bool opening)
+    {
+        var duration = TimeSpan.FromMilliseconds(opening ? 240 : 140);
+        IEasingFunction easing = new CubicEase { EasingMode = opening ? EasingMode.EaseOut : EasingMode.EaseIn };
+        var fade = new DoubleAnimation(opening ? 1 : 0, TimeSpan.FromMilliseconds(opening ? 160 : 130));
+        fade.Completed += (_, _) =>
+        {
+            if (!_isOpen) Hide(); // Có thể vừa được mở lại trong lúc đang mờ dần.
+        };
+        Root.BeginAnimation(OpacityProperty, fade);
+        Slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(opening ? 0 : 14, duration) { EasingFunction = easing });
+        Grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(opening ? 1 : 0.96, duration) { EasingFunction = easing });
+        Grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(opening ? 1 : 0.96, duration) { EasingFunction = easing });
+        if (opening) OpenChanged?.Invoke();
+    }
+
+    // Vị trí theo pixel thật, để đặt đúng trên màn hình có độ phóng khác.
+    private static readonly DependencyProperty PixelLeftProperty = DependencyProperty.Register(
+        nameof(PixelLeft), typeof(double), typeof(PanelWindow), new PropertyMetadata(0.0, (d, _) => ((PanelWindow)d).Place()));
+
+    private double PixelLeft
+    {
+        get => (double)GetValue(PixelLeftProperty);
+        set => SetValue(PixelLeftProperty, value);
+    }
+
+    private double TargetLeft()
+    {
+        double width = PanelWidth * _anchor.Screen.Scale, margin = 8 * _anchor.Screen.Scale;
+        double min = _anchor.Screen.Bounds.Left + margin, max = _anchor.Screen.Bounds.Right - width - margin;
+        return Math.Clamp(_anchor.CenterX - width / 2, min, Math.Max(min, max));
+    }
+
+    private void Place()
+    {
+        double scale = _anchor.Screen.Scale;
+        if (_hwnd == IntPtr.Zero || scale <= 0) return;
+        Native.Place(_hwnd, PixelLeft, _anchor.Bottom - (GapAboveDock + PanelHeight) * scale, PanelWidth * scale, PanelHeight * scale);
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        Dispatcher.InvokeAsync(Place); // WPF vừa tự đổi cỡ cửa sổ theo màn hình mới.
     }
 
     protected override void OnClosed(EventArgs e)
@@ -212,7 +283,7 @@ public partial class PanelWindow : Window
     {
         if (Widgets.TickTimer()) Notify("\uE916", "Hết giờ!");
         foreach (TaskItem task in _tasks.TakeDueReminders()) Notify("\uEA8F", task.Text);
-        if (!IsVisible) return;
+        if (!_isOpen) return;
 
         Controls.UpdateVolume(AudioVolume.Get());
         // Bảng mở lúc đang kéo file thì tự đóng khi chuột rời đi, trừ khi người dùng đã bấm vào nó.
@@ -237,7 +308,20 @@ public partial class PanelWindow : Window
     private void OnTabChecked(object sender, RoutedEventArgs e)
     {
         foreach (var (tab, view) in _tabs)
-            view.Visibility = tab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        {
+            bool show = tab.IsChecked == true;
+            if (show && view.Visibility != Visibility.Visible)
+            {
+                var move = new TranslateTransform();
+                view.RenderTransform = move;
+                view.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+                move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(220))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                });
+            }
+            view.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private void OnUpdateClick(object sender, RoutedEventArgs e)

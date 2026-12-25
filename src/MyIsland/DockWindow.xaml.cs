@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 namespace MyIsland;
 
-/// <summary>Dock kiểu Mac ở mép dưới màn hình chính, thay cho taskbar Windows.</summary>
+/// <summary>Dock kiểu Mac ở mép dưới một màn hình.</summary>
 public partial class DockWindow : Window
 {
     private const double MaxIconSize = 50;
@@ -25,22 +25,24 @@ public partial class DockWindow : Window
     private const int EdgeTicks = 2;        // Chạm mép dưới bao lâu thì dock hiện (x 50 ms).
     private const int EdgeTicksDragging = 6;
     private const int AwayTicks = 8;        // Rời đi bao lâu thì dock ẩn.
+    private const double WindowHeight = 190;
+    private const double SettleTime = 0.055; // Giây; nhỏ hơn là icon phóng to nhanh hơn.
     private static readonly TimeSpan LaunchBounce = TimeSpan.FromSeconds(5);
 
     private readonly App _app = (App)Application.Current;
     private readonly PanelWindow _panel;
-    private readonly DockItems _dock = new();
+    private readonly DockManager _manager;
+    private readonly DockItems _dock;
     private readonly GlassBackdrop _glass;
     private readonly Dictionary<DockItem, DockTile> _appTiles = [];
     private readonly Dictionary<DockTile, DateTime> _launching = [];
     private readonly DockTile _start, _search, _calendar, _clock, _notes, _music, _controls, _trash;
-    private readonly DispatcherTimer _windowTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly DispatcherTimer _pointerTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
 
     private DockTile? _update;
     private IntPtr _hwnd;
     private DateTime _shownMinute;
-    private DateTime _peekUntil;
+    private TimeSpan _lastFrame;
     private Point _dragStart;
     private double? _dragPointer;
     private bool _pointerInside;
@@ -51,22 +53,26 @@ public partial class DockWindow : Window
     private bool _called;
     private bool _tucked;
     private bool _light;
+    private bool _bubbleShown;
     private int _edgeTicks;
     private int _awayTicks;
 
-    public DockWindow(PanelWindow panel)
+    public DockWindow(DockManager manager, ScreenInfo screen, DockItems items, PanelWindow panel)
     {
         InitializeComponent();
+        _manager = manager;
+        Screen = screen;
+        _dock = items;
         _panel = panel;
         _glass = new GlassBackdrop(Glass) { VisibleInCaptures = panel.VisibleInCaptures };
 
         _start = Tool("Menu Start", TileArt.Launcher(), _ => Native.PressWindowsKey());
-        _search = Tool("Tìm kiếm", TileArt.Glyph("\uE721", "#6CD0FF", "#2A7DF0"), t => _panel.Toggle(PanelTab.Search, CenterOf(t)));
-        _calendar = Tool("Lịch", TileArt.Calendar(DateTime.Now), t => _panel.Toggle(PanelTab.Calendar, CenterOf(t)));
-        _clock = Tool("Đồng hồ", TileArt.Clock(DateTime.Now), t => _panel.Toggle(PanelTab.Widgets, CenterOf(t)));
-        _notes = Tool("Ghi chú", TileArt.Glyph("\uE70B", "#FFE071", "#F2AE00"), t => _panel.Toggle(PanelTab.Notes, CenterOf(t)));
-        _music = Tool("Nhạc", MusicIcon(), t => _panel.Toggle(PanelTab.Music, CenterOf(t)));
-        _controls = Tool("Điều khiển", TileArt.Glyph("\uE9E9", "#B9BEC7", "#6F757F"), t => _panel.Toggle(PanelTab.Controls, CenterOf(t)));
+        _search = Tool("Tìm kiếm", TileArt.Glyph("\uE721", "#6CD0FF", "#2A7DF0"), t => _panel.Toggle(PanelTab.Search, AnchorOf(t)));
+        _calendar = Tool("Lịch", TileArt.Calendar(DateTime.Now), t => _panel.Toggle(PanelTab.Calendar, AnchorOf(t)));
+        _clock = Tool("Đồng hồ", TileArt.Clock(DateTime.Now), t => _panel.Toggle(PanelTab.Widgets, AnchorOf(t)));
+        _notes = Tool("Ghi chú", TileArt.Glyph("\uE70B", "#FFE071", "#F2AE00"), t => _panel.Toggle(PanelTab.Notes, AnchorOf(t)));
+        _music = Tool("Nhạc", MusicIcon(), t => _panel.Toggle(PanelTab.Music, AnchorOf(t)));
+        _controls = Tool("Điều khiển", TileArt.Glyph("\uE9E9", "#B9BEC7", "#6F757F"), t => _panel.Toggle(PanelTab.Controls, AnchorOf(t)));
         _trash = Tool("Thùng rác", TileArt.Trash(onLight: false), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
         _trash.DragOver += OnTrashDragOver;
         _trash.Drop += OnTrashDrop;
@@ -78,11 +84,10 @@ public partial class DockWindow : Window
 
         _glass.LightChanged += UseColorsFor;
         _panel.NowPlayingChanged += UpdateMusic;
-        _panel.IsVisibleChanged += OnPanelVisibleChanged;
-        _dock.Items.CollectionChanged += (_, _) => ArrangeTiles();
+        _panel.OpenChanged += StartRendering;
+        _dock.Items.CollectionChanged += OnItemsChanged;
         ArrangeTiles();
         UpdateMusic();
-        _windowTimer.Tick += (_, _) => UpdateWindows();
         _pointerTimer.Tick += (_, _) => TrackPointer();
     }
 
@@ -91,25 +96,22 @@ public partial class DockWindow : Window
         set => _glass.VisibleInCaptures = value;
     }
 
-    /// <summary>Mép trên của thanh dock khi không icon nào phóng to.</summary>
-    public double BarTop => SystemParameters.PrimaryScreenHeight - BottomGap - Strip.IconSize - DockTile.DotSpace - Padding_;
+    public ScreenInfo Screen { get; }
+    public bool IsDragging => _dragging;
 
-    private double CenterOf(DockTile tile) => tile.TranslatePoint(new Point(tile.ActualWidth / 2, 0), this).X + Left;
+    // Mép trên của thanh dock khi không icon nào phóng to, theo pixel thật.
+    private double BarTop => Screen.Bounds.Bottom - (BottomGap + Strip.IconSize + DockTile.DotSpace + Padding_) * Screen.Scale;
+
+    /// <summary>Bung bảng ở giữa màn hình này.</summary>
+    public PanelAnchor CenterAnchor => new(Screen, Screen.Bounds.Left + Screen.Bounds.Width / 2.0, BarTop);
+
+    private PanelAnchor AnchorOf(DockTile tile) => new(Screen, tile.PointToScreen(new Point(tile.ActualWidth / 2, 0)).X, BarTop);
 
     public void ShowUpdate(string version)
     {
         ImageSource icon = TileArt.WithBadge(TileArt.Glyph("\uE896", "#5CC1FF", "#0B62EA"), "1");
         _update = Tool($"Cập nhật lên MyIsland {version}", icon, _ => _app.ApplyUpdate());
         ArrangeTiles();
-    }
-
-    /// <summary>Tạm nhường chỗ cho taskbar Windows để dùng các biểu tượng ở khay hệ thống.</summary>
-    public void ShowTaskbar()
-    {
-        _peekUntil = DateTime.UtcNow.AddSeconds(5);
-        _panel.ClosePanel();
-        Hide();
-        Taskbar.Show();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -119,25 +121,19 @@ public partial class DockWindow : Window
         Native.HideFromAltTab(_hwnd);
         Native.SetNoActivate(_hwnd, true);
         Place();
-        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         _glass.Start(_hwnd);
-        Taskbar.StartGuard();
-        Taskbar.Hide();
-        Taskbar.FreeSpace();
-        _windowTimer.Start();
         _pointerTimer.Start();
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _windowTimer.Stop();
         _pointerTimer.Stop();
+        _glass.Stop();
+        _dock.Items.CollectionChanged -= OnItemsChanged;
+        foreach (DockTile tile in _appTiles.Values) Detach(tile);
         StopRendering();
         _panel.NowPlayingChanged -= UpdateMusic;
-        _panel.IsVisibleChanged -= OnPanelVisibleChanged;
-        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-        Taskbar.Show();
-        Taskbar.ReturnSpace();
+        _panel.OpenChanged -= StartRendering;
         base.OnClosed(e);
     }
 
@@ -147,24 +143,35 @@ public partial class DockWindow : Window
         Native.SetNoActivate(_hwnd, true);
     }
 
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(Place);
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        Dispatcher.InvokeAsync(Place); // WPF vừa tự đổi cỡ cửa sổ theo màn hình mới.
+    }
 
+    // Cửa sổ chỉ rộng vừa đủ cho dock lúc nở hết cỡ, để mỗi khung hình phải vẽ ít hơn.
     private void Place()
     {
-        Left = 0;
-        Width = SystemParameters.PrimaryScreenWidth;
-        Top = SystemParameters.PrimaryScreenHeight - Height;
-        FitIcons();
+        if (_hwnd == IntPtr.Zero) return;
+        double screenWidth = Screen.Bounds.Width / Screen.Scale;
+        double width = Math.Min(screenWidth, Math.Ceiling((Strip.RestWidth + 460) / 100) * 100);
+        double pixelWidth = width * Screen.Scale, pixelHeight = WindowHeight * Screen.Scale;
+        Native.Place(_hwnd, Screen.Bounds.Left + (Screen.Bounds.Width - pixelWidth) / 2, Screen.Bounds.Bottom - pixelHeight,
+            pixelWidth, pixelHeight);
     }
 
     // ---------------- Các icon
 
-    private static DockTile Tool(string label, ImageSource icon, Action<DockTile> clicked)
+    private int IconPixels => (int)Math.Ceiling(MaxIconSize * MaxScale * Screen.Scale);
+
+    private DockTile Tool(string label, ImageSource icon, Action<DockTile> clicked)
     {
-        var tile = new DockTile(label, icon);
+        var tile = new DockTile(label, icon, IconPixels);
         tile.Click += (_, _) => clicked(tile);
         return tile;
     }
+
+    private void OnItemsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => ArrangeTiles();
 
     private void ArrangeTiles()
     {
@@ -174,7 +181,11 @@ public partial class DockWindow : Window
             if (!_appTiles.TryGetValue(item, out DockTile? tile)) _appTiles[item] = tile = CreateAppTile(item);
             order.Add(tile);
         }
-        foreach (DockItem gone in _appTiles.Keys.Except(_dock.Items).ToList()) _appTiles.Remove(gone);
+        foreach (DockItem gone in _appTiles.Keys.Except(_dock.Items).ToList())
+        {
+            Detach(_appTiles[gone]);
+            _appTiles.Remove(gone);
+        }
         order.Add(Separator());
         order.AddRange([_search, _calendar, _clock, _notes, _music, _controls]);
         if (_update is not null) order.Add(_update);
@@ -211,22 +222,24 @@ public partial class DockWindow : Window
     private void FitIcons()
     {
         int tiles = Strip.Children.OfType<DockTile>().Count();
-        if (tiles == 0 || double.IsNaN(Width)) return;
-        double room = Width - 60 - (Strip.Children.Count - tiles) * DockStrip.SeparatorWidth - MaxIconSize * 2;
+        if (tiles == 0) return;
+        double room = Screen.Bounds.Width / Screen.Scale - 60 - (Strip.Children.Count - tiles) * DockStrip.SeparatorWidth - MaxIconSize * 2;
         Strip.IconSize = Math.Clamp(Math.Floor(room / tiles), 24, MaxIconSize);
         Bar.Height = Strip.IconSize + DockTile.DotSpace + Padding_;
         Strip.InvalidateMeasure();
+        Place();
         StartRendering();
     }
 
     private DockTile CreateAppTile(DockItem item)
     {
-        var tile = new DockTile(item.Name, TileArt.ForApp(item.App)) { Item = item, IsRunning = item.IsRunning };
-        item.PropertyChanged += (_, e) =>
+        var tile = new DockTile(item.Name, item.Icon, IconPixels) { Item = item, IsRunning = item.IsRunning };
+        tile.ItemChanged = (_, e) =>
         {
-            if (e.PropertyName != nameof(DockItem.IsRunning)) return;
-            tile.IsRunning = item.IsRunning;
+            if (e.PropertyName == nameof(DockItem.IsRunning)) tile.IsRunning = item.IsRunning;
+            if (e.PropertyName == nameof(DockItem.Icon)) tile.Icon = item.Icon;
         };
+        item.PropertyChanged += tile.ItemChanged;
         tile.Click += (_, _) => OnAppClick(tile);
         tile.MouseRightButtonUp += OnAppRightClick;
         tile.MouseUp += (_, e) =>
@@ -239,6 +252,9 @@ public partial class DockWindow : Window
         tile.Drop += OnAppDrop;
         return tile;
     }
+
+    // Danh sách app dùng chung cho mọi dock, nên dock đóng đi phải thôi theo dõi.
+    private static void Detach(DockTile tile) => tile.Item!.PropertyChanged -= tile.ItemChanged;
 
     private ImageSource MusicIcon() => _panel.NowPlaying is { Cover: { } cover }
         ? TileArt.Cover(cover) : TileArt.Glyph("\uE8D6", "#FF6B81", "#F2264B");
@@ -266,19 +282,10 @@ public partial class DockWindow : Window
 
     // ---------------- Theo dõi cửa sổ
 
-    private void UpdateWindows()
+    /// <summary>Gọi vài lần mỗi giây với thứ đang che màn hình này.</summary>
+    public void Update(ScreenCover cover)
     {
-        if (DateTime.UtcNow < _peekUntil) return;
-        if (!IsVisible && Taskbar.IsInUse())
-        {
-            _peekUntil = DateTime.UtcNow.AddSeconds(1); // Còn đang dùng khay hệ thống.
-            return;
-        }
-
-        // Windows tự hiện lại taskbar trong vài trường hợp (mở Start, Explorer khởi động lại).
-        Taskbar.Hide();
-        Taskbar.FreeSpace();
-        bool shouldShow = !Native.IsFullscreenAppOnSameMonitor(_hwnd);
+        bool shouldShow = cover != ScreenCover.Fullscreen;
         if (shouldShow != IsVisible)
         {
             if (shouldShow) Show();
@@ -286,7 +293,6 @@ public partial class DockWindow : Window
         }
         if (!shouldShow) return;
 
-        if (!_dragging) _dock.Refresh();
         foreach (var (tile, since) in _launching.ToList())
         {
             if (tile.Item is not { IsRunning: true } && DateTime.UtcNow - since < LaunchBounce) continue;
@@ -294,7 +300,7 @@ public partial class DockWindow : Window
             tile.StopBounce();
         }
         UpdateClock();
-        _covered = AppWindows.IsBottomCovered();
+        _covered = cover == ScreenCover.Window;
         UpdateTucked();
     }
 
@@ -306,13 +312,14 @@ public partial class DockWindow : Window
         Point p = PointFromScreen(cursor);
         bool dragging = Native.IsLeftButtonDown();
 
-        bool atEdge = p.X >= 0 && p.X < ActualWidth && p.Y >= ActualHeight - 2;
+        bool atEdge = cursor.X >= Screen.Bounds.Left && cursor.X < Screen.Bounds.Right
+            && cursor.Y >= Screen.Bounds.Bottom - 2 && cursor.Y < Screen.Bounds.Bottom;
         _edgeTicks = atEdge ? _edgeTicks + 1 : 0;
         if (_edgeTicks >= (dragging ? EdgeTicksDragging : EdgeTicks)) _called = true;
 
         double half = Bar.ActualWidth / 2 + 12;
         bool onDock = !_tucked && Math.Abs(p.X - ActualWidth / 2) < half && p.Y > ActualHeight - Strip.ActualHeight - 20;
-        bool inUse = atEdge || onDock || _menuOpen || _dragging || _panel.IsVisible || _launching.Count > 0;
+        bool inUse = atEdge || onDock || _menuOpen || _dragging || _panel.IsOpenOn(Screen) || _launching.Count > 0;
         _awayTicks = inUse ? 0 : _awayTicks + 1;
         if (_awayTicks >= AwayTicks) _called = false;
         UpdateTucked();
@@ -324,9 +331,9 @@ public partial class DockWindow : Window
         if (tuck == _tucked) return;
         _tucked = tuck;
         if (!tuck) Stage.Visibility = Visibility.Visible;
-        var slide = new DoubleAnimation(tuck ? SlideDistance : 0, TimeSpan.FromMilliseconds(tuck ? 220 : 180))
+        var slide = new DoubleAnimation(tuck ? SlideDistance : 0, TimeSpan.FromMilliseconds(tuck ? 260 : 280))
         {
-            EasingFunction = new CubicEase { EasingMode = tuck ? EasingMode.EaseIn : EasingMode.EaseOut },
+            EasingFunction = new CubicEase { EasingMode = tuck ? EasingMode.EaseInOut : EasingMode.EaseOut },
         };
         // Ẩn hẳn khi đã trượt xong, để khỏi chụp và làm mờ nền vô ích.
         slide.Completed += (_, _) =>
@@ -352,13 +359,11 @@ public partial class DockWindow : Window
         StartRendering();
     }
 
-    // Bảng vừa mở hay đóng: icon thu nhỏ lại hoặc phóng to trở lại dù chuột không di chuyển.
-    private void OnPanelVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => StartRendering();
-
     private void StartRendering()
     {
         if (_rendering) return;
         _rendering = true;
+        _lastFrame = TimeSpan.Zero;
         CompositionTarget.Rendering += OnRendering;
     }
 
@@ -371,8 +376,15 @@ public partial class DockWindow : Window
 
     private void OnRendering(object? sender, EventArgs e)
     {
+        // Tính theo thời gian thật giữa hai khung hình, để màn hình 60 Hz hay 144 Hz đều nhanh như nhau.
+        TimeSpan now = ((RenderingEventArgs)e).RenderingTime;
+        if (now == _lastFrame) return;
+        double elapsed = _lastFrame == TimeSpan.Zero ? 1 / 60.0 : Math.Min(0.05, (now - _lastFrame).TotalSeconds);
+        _lastFrame = now;
+        double step = 1 - Math.Exp(-elapsed / SettleTime);
+
         double width = Strip.ActualWidth, rest = Strip.RestWidth;
-        double? raw = _dragPointer ?? (_pointerInside && !_menuOpen && !_panel.IsVisible ? Mouse.GetPosition(Strip).X : null);
+        double? raw = _dragPointer ?? (_pointerInside && !_menuOpen && !_panel.IsOpenOn(Screen) ? Mouse.GetPosition(Strip).X : null);
         // Quy vị trí chuột về lúc chưa phóng to, để icon dưới chuột không trôi đi khi dock nở ra.
         double? pointer = raw is { } x && width > 0 ? x / width * rest : null;
 
@@ -393,19 +405,24 @@ public partial class DockWindow : Window
                 tile.Scale = target;
                 continue;
             }
-            tile.Scale += difference * 0.28;
+            tile.Scale += difference * step;
             moving = true;
         }
         if (moving) Strip.InvalidateMeasure();
-        Bar.Width = Strip.DesiredSize.Width + Padding_ * 2;
+        Bar.Width = Strip.CurrentWidth + Padding_ * 2;
         UpdateBubble();
         if (!moving && pointer is null) StopRendering();
     }
 
     private void UpdateBubble()
     {
-        DockTile? hovered = _menuOpen || _dragging || _panel.IsVisible ? null : Strip.Children.OfType<DockTile>().FirstOrDefault(t => t.IsMouseOver);
-        Bubble.Visibility = hovered is null ? Visibility.Collapsed : Visibility.Visible;
+        DockTile? hovered = _menuOpen || _dragging || _panel.IsOpenOn(Screen) ? null : Strip.Children.OfType<DockTile>().FirstOrDefault(t => t.IsMouseOver);
+        bool show = hovered is not null;
+        if (show != _bubbleShown)
+        {
+            _bubbleShown = show;
+            Bubble.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(120)));
+        }
         if (hovered is null) return;
         BubbleText.Text = hovered.Label;
         Bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -496,7 +513,7 @@ public partial class DockWindow : Window
         try
         {
             TileArt.SetCustom(tile.Item!.App, path);
-            tile.Icon = TileArt.ForApp(tile.Item.App);
+            _ = tile.Item.LoadIconAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
         {
@@ -508,7 +525,7 @@ public partial class DockWindow : Window
     private void OnDockRightClick(object sender, MouseButtonEventArgs e)
     {
         var menu = new ContextMenu();
-        AddCommand(menu, "Hiện khay hệ thống (OneDrive, Zalo...)", ShowTaskbar);
+        AddCommand(menu, "Hiện khay hệ thống (OneDrive, Zalo...)", _manager.ShowTaskbar);
         AddCommand(menu, "Task Manager", () => Run(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }, "Task Manager"));
         menu.Items.Add(new Separator());
         AddCommand(menu, _panel.VisibleInCaptures ? "Ẩn dock khỏi ảnh chụp màn hình" : "Hiện dock trong ảnh chụp màn hình",
@@ -612,7 +629,7 @@ public partial class DockWindow : Window
         e.Effects = PanelWindow.DropEffect(e);
         FollowDrag(e);
         if (e.Effects != DragDropEffects.None && !_panel.IsVisible)
-            _panel.Open(PanelTab.Launch, CenterOf((DockTile)sender), takeKeyboard: false);
+            _panel.Open(PanelTab.Launch, AnchorOf((DockTile)sender), takeKeyboard: false);
     }
 
     private void OnToolDrop(object sender, DragEventArgs e)

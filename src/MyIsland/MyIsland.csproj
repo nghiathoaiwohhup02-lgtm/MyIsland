@@ -7,13 +7,15 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <StartupObject>MyIsland.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WFO0003 chỉ dành cho app WinForms; WPF đọc độ phóng màn hình từ manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <RootNamespace>MyIsland</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <!-- Chỉ dùng cho biểu tượng ở khay hệ thống. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
