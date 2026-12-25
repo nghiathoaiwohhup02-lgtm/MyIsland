@@ -93,8 +93,11 @@ function Tile($like) {
 function Show-Dock { if (-not (Tile 'Menu Start')) { [U]::Move($mid, $screen.Height - 1); Start-Sleep -Milliseconds 900 } }
 function Hover-Tile($like) {
   Show-Dock
-  $t = Tile $like; if (-not $t) { Shot 'missing-tile'; throw "không thấy icon $like" }
-  $r = $t.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), $screen.Height - 16); Start-Sleep -Milliseconds 700
+  # Icon dịch chỗ khi phóng to, nên nhắm lại vài lần như người đang nhìn theo nó.
+  foreach ($aim in 1..3) {
+    $t = Tile $like; if (-not $t) { Shot 'missing-tile'; throw "không thấy icon $like" }
+    $r = $t.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), $screen.Height - 16); Start-Sleep -Milliseconds 350
+  }
 }
 function Click-Tile($like) { Hover-Tile $like; [U]::Button($true); [U]::Button($false); Start-Sleep -Milliseconds 700 }
 function Leave { [U]::Move(20, 200); Start-Sleep -Milliseconds 1200 }
@@ -225,7 +228,8 @@ Try-Check 'dock launches an app' {
   $found
 }
 
-(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; Start-Sleep 1
+for ($i = 0; $i -lt 20 -and [U]::FindClass('CabinetWClass') -ne [IntPtr]::Zero; $i++) { (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; Start-Sleep -Milliseconds 500 }
+Leave
 
 # App toàn màn hình
 Try-Check 'hides for a full-screen app and comes back' {
