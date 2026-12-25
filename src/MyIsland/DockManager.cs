@@ -111,18 +111,6 @@ public sealed class DockManager
         return dock;
     }
 
-    /// <summary>Dựng lại dock của một màn hình sau khi đổi cỡ.</summary>
-    public void Rebuild(ScreenInfo screen)
-    {
-        int index = _docks.FindIndex(d => d.Screen == screen);
-        if (index < 0) return;
-        DockWindow old = _docks[index];
-        _docks[index] = CreateDock(screen);
-        _docks[index].KeepOut();
-        old.Close();
-        _dirty = true;
-    }
-
     private void CloseDocks()
     {
         _docks.ForEach(d => d.Close());

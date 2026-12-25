@@ -173,7 +173,7 @@ Try-Check 'icons grow under the pointer' {
   $far = (Tile 'Menu Start').Current.BoundingRectangle.Width; $big = (Tile 'Điều khiển*').Current.BoundingRectangle.Width
   Write-Host "INFO icon $far -> $big"; $big -gt $far * 1.4
 }
-Try-Check 'controls open above the dock' { Click-Tile 'Điều khiển*'; Start-Sleep 1; Shot 'controls'; (Is-Open) -and [bool](Element 'BrightnessSlider') }
+Try-Check 'controls open above the dock' { Click-Tile 'Điều khiển*'; Start-Sleep 1; Shot 'controls'; (Is-Open) -and [bool](Element 'VolumeSlider') -and (Element 'TimeText').Current.Name -match '^\d\d:\d\d$' }
 Try-Check 'clicking the same icon closes it' { Click-Tile 'Điều khiển*'; -not (Is-Open) }
 Try-Check 'Esc closes the panel' { Click-Tile 'Điều khiển*'; $open = Is-Open; Key '{ESC}'; $open -and -not (Is-Open) }
 Try-Check 'clicking elsewhere closes the panel' {
@@ -206,6 +206,22 @@ Try-Check 'the Start icon can be a personal picture' {
   $r = (Tile 'Menu Start').Current.BoundingRectangle
   $c = [System.Drawing.Color]::FromArgb((Pixel ([int]($r.X + $r.Width * 0.24)) ([int]($r.Y + $r.Height * 0.62)))); Write-Host "INFO avatar pixel $c"
   @(Get-ChildItem "$data\icons").Count -eq 1 -and $c.G -gt 150 -and $c.R -lt 110
+}
+
+Try-Check 'the dock size slider works from the menu' {
+  Hover-Tile 'Điều khiển*'; [U]::RightClick(); Start-Sleep 1; Shot 'size-menu'
+  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), 'DockSizeSlider'
+  $slider = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+  $box = $slider.Current.BoundingRectangle; $y = [int]($box.Y + $box.Height / 2)
+  $thumb = [int]($box.X + 6 + ($box.Width - 12) * (100 - 60) / 120)
+  [U]::Move($thumb, $y); Start-Sleep -Milliseconds 200; [U]::Button($true)
+  for ($i = 1; $i -le 10; $i++) { [U]::Move($thumb + 8 * $i, $y); Start-Sleep -Milliseconds 40 }
+  [U]::Button($false); Start-Sleep 1; Shot 'size-larger'
+  $value = $slider.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).Current.Value
+  $open = -not $slider.Current.IsOffscreen; Key '{ESC}'; $now = (Tile 'Menu Start').Current.BoundingRectangle.Width
+  $saved = (Get-Content "$data\settings.json" -Raw | ConvertFrom-Json).DockSizes.PSObject.Properties.Value
+  Write-Host "INFO slider $([Math]::Round($value)), menu still open $open, icon 43 -> $now, saved $saved"
+  $value -gt 125 -and $open -and [Math]::Abs($now - 43 * $value / 100) -lt 2 -and [Math]::Abs($saved * 100 - $value) -lt 2
 }
 
 # 3. Cửa sổ app
