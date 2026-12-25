@@ -26,7 +26,7 @@ public partial class ControlsView : UserControl
         (_networkGlyph, _networkText) = AddTile("\uE701", "Mạng", () => Open("ms-availablenetworks:"));
         AddTile("\uE702", "Bluetooth", () => Open("ms-settings:bluetooth"));
         AddTile("\uE722", "Chụp màn hình", () => Open("ms-screenclip:"));
-        AddTile("\uE70E", "Khay hệ thống", () =>
+        AddTile("\uE70E", "Biểu tượng ẩn", () =>
         {
             Opened?.Invoke();
             TrayRequested?.Invoke();

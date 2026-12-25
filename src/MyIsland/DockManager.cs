@@ -77,8 +77,26 @@ public sealed class DockManager
         return _docks.Find(d => d.Screen.Bounds == bounds)?.CenterAnchor;
     }
 
-    /// <summary>Tạm hiện taskbar chính để dùng các biểu tượng ở khay hệ thống.</summary>
-    public void ShowTaskbar()
+    /// <summary>Mở hoặc đóng bảng biểu tượng ẩn của Windows ngay trên dock.</summary>
+    public async Task ToggleTrayAsync(PanelAnchor anchor)
+    {
+        if (_peeking) return; // Đang mở dở.
+        if (TrayFlyout.IsOpen)
+        {
+            TrayFlyout.Close();
+            return;
+        }
+        _panel.ClosePanel();
+        _peeking = true;
+        _peekUntil = DateTime.UtcNow.AddSeconds(5);
+        bool opened = await Task.Run(() => TrayFlyout.Open(anchor));
+        _peeking = false;
+        _dirty = true;
+        if (!opened) ShowTaskbar();
+    }
+
+    /// <summary>Cách dự phòng khi Windows không mở được bảng: tạm hiện taskbar chính để dùng khay hệ thống.</summary>
+    private void ShowTaskbar()
     {
         _peekUntil = DateTime.UtcNow.AddSeconds(5);
         _peeking = true;
@@ -131,6 +149,8 @@ public sealed class DockManager
             _peeking = false;
             _dirty = true;
         }
+
+        TrayFlyout.ReturnFocusWhenClosed();
 
         // Windows báo khi có cửa sổ mở, đóng, phóng to; không có gì mới thì chỉ xem lại sau vài giây cho chắc.
         if (!_dirty && !_watcher!.ForegroundStateChanged() && ++_ticks % 10 != 0)

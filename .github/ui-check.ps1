@@ -140,7 +140,7 @@ Check 'the dock stays hidden until it is needed' (-not (Tile 'Menu Start'))
 $bare = Pixel $mid ($screen.Height - 30); Show-Dock
 Check 'touching the bottom edge shows the dock' ([bool](Tile 'Menu Start'))
 Check 'hidden from screenshots by default' ((Pixel $mid ($screen.Height - 30)) -eq $bare)
-Check 'only the controls icon is left beside the apps' ([bool](Tile 'Điều khiển*') -and -not (Tile 'Lịch*') -and -not (Tile 'Ghi chú') -and -not (Tile 'Tìm kiếm'))
+Check 'only hidden icons and controls are beside the apps' ([bool](Tile 'Điều khiển*') -and [bool](Tile 'Biểu tượng ẩn') -and -not (Tile 'Lịch*') -and -not (Tile 'Ghi chú') -and -not (Tile 'Tìm kiếm'))
 Leave; Start-Sleep 8 # Đợi app về trạng thái nghỉ
 $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $app.Refresh()
 Write-Host "INFO idle cpu $([Math]::Round(($app.TotalProcessorTime.TotalSeconds - $cpu) / 5 * 100, 1))% of one core, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB (private $([Math]::Round($app.PrivateMemorySize64 / 1MB)) MB)"
@@ -261,15 +261,36 @@ Try-Check 'hides for a full-screen app and comes back' {
   $f.Close(); $f.Dispose(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep 1.5
   $hidden -and [U]::IsWindowVisible($dock)
 }
-Try-Check 'the system tray can be shown for a while' {
-  Click-Tile 'Điều khiển*'; $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Khay hệ thống'
-  $r = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c).Current.BoundingRectangle
-  Write-Host "INFO tray button at $r, panel open $(Is-Open)"; Shot 'tray-before'
-  [U]::Move([int]($r.X + 5), [int]($r.Y + 5)); Start-Sleep -Milliseconds 200; [U]::Button($true); [U]::Button($false); Start-Sleep 1
-  Write-Host "INFO taskbar $([U]::IsWindowVisible($taskbar)), dock $([U]::IsWindowVisible($dock)), panel $(Is-Open)"; Shot 'tray-after'
-  [U]::IsWindowVisible($taskbar) -and -not [U]::IsWindowVisible($dock)
+# Bảng biểu tượng ẩn: có một app nằm trong khay, mở bảng từ dock rồi chuột phải để thoát app đó
+Set-Content "$dir\tray.ps1" -Encoding utf8BOM @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+$null = $menu.Items.Add('Quit TrayTest', $null, { [System.Windows.Forms.Application]::Exit() })
+$icon = New-Object System.Windows.Forms.NotifyIcon -Property @{ Icon = [System.Drawing.SystemIcons]::Shield; Text = 'TrayTest'; ContextMenuStrip = $menu; Visible = $true }
+[System.Windows.Forms.Application]::Run(); $icon.Dispose()
+'@
+$trayApp = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\tray.ps1" -WindowStyle Hidden -PassThru; Start-Sleep 5
+$flyoutClass = 'TopLevelWindowForOverflowXamlIsland'
+Try-Check 'the hidden icons open above the dock' {
+  Click-Tile 'Biểu tượng ẩn'; Start-Sleep 1.5; Shot 'tray-open'; $script:flyout = [U]::FindClass($flyoutClass)
+  Write-Host "INFO flyout visible $([U]::IsWindowVisible($flyout)), bottom $([U]::Bottom($flyout)), taskbar $([U]::IsWindowVisible($taskbar)), dock out $([bool](Tile 'Menu Start'))"
+  [U]::IsWindowVisible($flyout) -and -not [U]::IsWindowVisible($taskbar) -and [U]::Bottom($flyout) -lt $screen.Height - 50 -and [U]::Bottom($flyout) -gt $screen.Height - 100 -and [bool](Tile 'Menu Start')
 }
-Try-Check 'the dock returns afterwards' { Leave; Start-Sleep 7; [U]::IsWindowVisible($dock) -and -not [U]::IsWindowVisible($taskbar) }
+Try-Check 'an app can be quit from there' {
+  $all = [System.Windows.Automation.AutomationElement]::FromHandle($flyout).FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  $item = $all | Where-Object { $_.Current.Name -like '*TrayTest*' -and $_.Current.BoundingRectangle.Width -gt 0 } | Select-Object -First 1
+  $r = $item.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Milliseconds 500; [U]::RightClick(); Start-Sleep 1; Shot 'tray-menu'
+  # Menu bung về phía trên bên trái con trỏ; nhắm thẳng vào đó, vì dò cả màn hình quá lâu làm menu tự đóng
+  $x = [int]($r.X + $r.Width / 2) - 50; $y = [int]($r.Y + $r.Height / 2) - 12
+  [U]::Move($x, $y); Start-Sleep -Milliseconds 300; Write-Host "INFO under the pointer: $([U]::ClassAt($x, $y))"; [U]::Button($true); Start-Sleep -Milliseconds 60; [U]::Button($false)
+  $gone = $trayApp.WaitForExit(5000); Write-Host "INFO tray app gone $gone"; if (-not $gone) { Shot 'tray-stuck' }; $gone
+}
+Try-Check 'clicking elsewhere closes the hidden icons' {
+  if (-not [U]::IsWindowVisible($flyout)) { Click-Tile 'Biểu tượng ẩn'; Start-Sleep 1 }; $open = [U]::IsWindowVisible($flyout)
+  [U]::Move(300, 100); [U]::Button($true); [U]::Button($false); Start-Sleep 1; $open -and -not [U]::IsWindowVisible($flyout)
+}
+Try-Check 'the dock hides afterwards and the taskbar stays hidden' { Leave; Start-Sleep 1; -not (Tile 'Menu Start') -and -not [U]::IsWindowVisible($taskbar) }
+Stop-Process -Id $trayApp.Id -ErrorAction SilentlyContinue
 $app.Refresh()
 Check 'still running at the end' (-not $app.HasExited)
 Write-Host "INFO cpu $([Math]::Round($app.TotalProcessorTime.TotalSeconds, 1))s in $([Math]::Round(((Get-Date) - $app.StartTime).TotalSeconds))s, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB"

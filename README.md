@@ -14,9 +14,10 @@ PixelPerch: chúng được vẽ từ phông icon của Windows và icon của c
 - App ghim lần đầu lấy theo taskbar. Kéo để sắp xếp, kéo hẳn ra ngoài để bỏ ghim, thả file lên app để mở bằng app đó.
 - Chuột phải vào app: chọn cửa sổ, mở cửa sổ mới, giữ trong dock, **Đổi icon...** bằng ảnh của bạn (png, ico, jpg), thoát.
 - Chuột phải vào nút Start để dùng ảnh tài khoản Windows hoặc ảnh bất kỳ làm icon. Ảnh chỉ lưu trên máy.
-- Bên phải chỉ có Điều khiển (rê chuột vào thấy ngày giờ) và Thùng rác. Các bảng khác mở bằng tab trong bảng Điều khiển.
+- **Biểu tượng ẩn:** mở bảng icon ẩn của Windows (mũi tên `^` trên taskbar) ngay trên dock, chuột phải vào app để thoát như bình thường.
+- Bên phải còn có Điều khiển (rê chuột vào thấy ngày giờ) và Thùng rác. Các bảng khác mở bằng tab trong bảng Điều khiển.
 - Dock luôn ẩn; chạm chuột vào mép dưới màn hình nào thì dock ở màn hình đó trượt lên. Đổi được ở menu chuột phải.
-- Chuột phải vào chỗ trống của dock: khay hệ thống, khởi động cùng Windows, kiểm tra bản mới, tắt dock, gỡ cài đặt.
+- Chuột phải vào chỗ trống của dock: biểu tượng ẩn, khởi động cùng Windows, kiểm tra bản mới, tắt dock, gỡ cài đặt.
 
 Dock ẩn taskbar Windows và cho cửa sổ phóng to dùng cả phần màn hình của nó, nhưng không đổi thiết lập nào được Windows lưu lại.
 Taskbar trở về như cũ khi tắt dock, thoát, gỡ app, hoặc khi app bị tắt đột ngột (nhờ một tiến trình canh).
@@ -29,7 +30,7 @@ Bấm Điều khiển trên dock để mở, bấm lại, bấm ra ngoài hoặc
 | --- | --- |
 | Việc | Thêm việc bằng câu tự nhiên, ví dụ `gọi mẹ 6h tối mai`; việc trễ hạn có màu đỏ |
 | Lịch | Lịch tháng và lời nhắc theo ngày |
-| Điều khiển | Giờ, pin, âm thanh, độ sáng (tự ẩn khi màn hình không cho chỉnh), mạng, Bluetooth, chụp màn hình, khay hệ thống |
+| Điều khiển | Giờ, pin, âm thanh, độ sáng (tự ẩn khi màn hình không cho chỉnh), mạng, Bluetooth, chụp màn hình, biểu tượng ẩn |
 | Tiện ích | Thời tiết, hẹn giờ, dung lượng ổ đĩa |
 
 **Ảnh chụp màn hình:** để vẽ nền kính mờ, app phải chụp vùng màn hình phía sau nó (ảnh chỉ nằm trong bộ nhớ). Vì vậy mặc định

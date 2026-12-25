@@ -36,7 +36,7 @@ public partial class DockWindow : Window
     private readonly GlassBackdrop _glass;
     private readonly Dictionary<DockItem, DockTile> _appTiles = [];
     private readonly Dictionary<DockTile, DateTime> _launching = [];
-    private readonly DockTile _start, _controls, _trash;
+    private readonly DockTile _start, _tray, _controls, _trash;
     private readonly DispatcherTimer _pointerTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
 
     private DockTile? _update;
@@ -71,6 +71,7 @@ public partial class DockWindow : Window
 
         _start = Tool("Menu Start", TileArt.Start(), _ => Native.PressWindowsKey());
         _start.MouseRightButtonUp += OnStartRightClick;
+        _tray = Tool("Biểu tượng ẩn", TileArt.Glyph("\uE70E", "#8E97A8", "#3F4654"), t => _ = _manager.ToggleTrayAsync(AnchorOf(t)));
         _controls = Tool("Điều khiển", TileArt.Glyph("\uE9E9", "#B9BEC7", "#6F757F"), t => _panel.Toggle(PanelTab.Controls, AnchorOf(t)));
         _trash = Tool("Thùng rác", TileArt.Trash(onLight: false), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
         _trash.DragOver += OnTrashDragOver;
@@ -185,7 +186,7 @@ public partial class DockWindow : Window
             _appTiles.Remove(gone);
         }
         order.Add(Separator());
-        order.Add(_controls);
+        order.AddRange([_tray, _controls]);
         if (_update is not null) order.Add(_update);
         order.Add(_trash);
 
@@ -307,7 +308,7 @@ public partial class DockWindow : Window
 
         double half = (Bar.ActualWidth / 2 + 12) * _zoom;
         bool onDock = !_tucked && Math.Abs(p.X - ActualWidth / 2) < half && p.Y > ActualHeight - (Strip.ActualHeight + 20) * _zoom;
-        bool inUse = atEdge || onDock || _menuOpen || _dragging || _panel.IsOpenOn(Screen) || _launching.Count > 0 || DateTime.UtcNow < _keepOutUntil;
+        bool inUse = atEdge || onDock || _menuOpen || _dragging || _panel.IsOpenOn(Screen) || TrayFlyout.IsOpen || _launching.Count > 0 || DateTime.UtcNow < _keepOutUntil;
         _awayTicks = inUse ? 0 : _awayTicks + 1;
         if (_awayTicks >= AwayTicks) _called = false;
         UpdateTucked();
@@ -558,7 +559,7 @@ public partial class DockWindow : Window
         var menu = new ContextMenu();
         menu.Items.Add(CreateSizeItem());
         menu.Items.Add(new Separator());
-        AddCommand(menu, "Hiện khay hệ thống (OneDrive, Zalo...)", _manager.ShowTaskbar);
+        AddCommand(menu, "Biểu tượng ẩn (OneDrive, Zalo...)", () => _ = _manager.ToggleTrayAsync(CenterAnchor));
         AddCommand(menu, "Task Manager", () => Run(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }, "Task Manager"));
         menu.Items.Add(new Separator());
         AddCommand(menu, _panel.AutoHide ? "Luôn hiện dock" : "Tự ẩn dock, rê chuột mới hiện", () => _panel.AutoHide = !_panel.AutoHide);
