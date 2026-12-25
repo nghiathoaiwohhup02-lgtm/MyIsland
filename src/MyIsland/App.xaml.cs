@@ -70,7 +70,7 @@ public partial class App : Application
         _toast = new ToastWindow { Anchor = AnchorAtCursor, VisibleInCaptures = _panel.VisibleInCaptures };
         _panel.Notified += (glyph, text) => ShowToast(glyph, text, seconds: 10);
         _panel.UpdateRequested += ApplyUpdate;
-        _panel.TrayRequested += () => _dock?.ShowTaskbar();
+        _panel.TrayRequested += () => _ = _dock?.ToggleTrayAsync(AnchorAtCursor());
         _panel.Start();
         CreateTrayIcon();
         _panel.UseDock ??= MessageBox.Show(
@@ -215,13 +215,19 @@ public partial class App : Application
 
         _tray = new Forms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = LoadIcon(),
             Text = $"MyIsland {Version}",
             ContextMenuStrip = menu,
             Visible = true,
         };
         _tray.BalloonTipClicked += (_, _) => ApplyUpdate();
         _tray.DoubleClick += (_, _) => _panel?.Open(PanelTab.Controls);
+    }
+
+    private static System.Drawing.Icon LoadIcon()
+    {
+        using System.IO.Stream file = GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream;
+        return new System.Drawing.Icon(file, Forms.SystemInformation.SmallIconSize);
     }
 
     public void Uninstall()

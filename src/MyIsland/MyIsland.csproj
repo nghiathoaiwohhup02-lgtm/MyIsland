@@ -5,6 +5,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <StartupObject>MyIsland.Program</StartupObject>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WFO0003 chỉ dành cho app WinForms; WPF đọc độ phóng màn hình từ manifest. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
@@ -14,8 +15,12 @@
     <UseWPF>true</UseWPF>
     <!-- Chỉ dùng cho biểu tượng ở khay hệ thống. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.9.3</Version>
+    <Version>0.9.4</Version>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Tránh trùng tên giữa WPF và WinForms (Application, Button, Point...). -->

@@ -19,7 +19,7 @@ public static class Taskbar
     private const long ABS_AUTOHIDE = 1;
     private static readonly RateLimiter _limiter = new(max: 12, windowMs: 10_000);
 
-    private static IntPtr Main => FindWindow("Shell_TrayWnd", null);
+    public static IntPtr Main => FindWindow("Shell_TrayWnd", null);
 
     // Taskbar chính và taskbar ở các màn hình phụ.
     private static List<IntPtr> All()
