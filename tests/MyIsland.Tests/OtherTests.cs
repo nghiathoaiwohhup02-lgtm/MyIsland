@@ -69,8 +69,8 @@ public class StorageTests : IDisposable
 
     public void Dispose()
     {
-        File.Delete(File_);
-        File.Delete(File_ + ".hong");
+        foreach (string path in (string[])[File_, File_ + ".hong"])
+            if (File.Exists(path)) File.Delete(path);
     }
 }
 
