@@ -204,6 +204,23 @@ internal static class Native
         }
     }
 
+    /// <summary>Icon cỡ lớn nằm trong file .exe, không qua Explorer.</summary>
+    public static ImageSource? ExtractIcon(string path)
+    {
+        var icons = new IntPtr[1];
+        if (PrivateExtractIcons(path, 0, 256, 256, icons, IntPtr.Zero, 1, 0) is 0 or uint.MaxValue || icons[0] == IntPtr.Zero) return null;
+        try
+        {
+            BitmapSource image = Imaging.CreateBitmapSourceFromHIcon(icons[0], Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            image.Freeze();
+            return image;
+        }
+        finally
+        {
+            DestroyIcon(icons[0]);
+        }
+    }
+
     // CreateBitmapSourceFromHBitmap bỏ mất độ trong suốt nên phải đọc thẳng điểm ảnh.
     private static BitmapSource? ToImageWithAlpha(IntPtr bitmap)
     {
@@ -218,9 +235,25 @@ internal static class Native
         int lines = GetDIBits(screen, bitmap, 0, (uint)height, pixels, ref header, 0);
         ReleaseDC(IntPtr.Zero, screen);
         if (lines != height) return null;
+        if (IsBlank(pixels, out bool hasColor))
+        {
+            if (!hasColor) return null; // Hình rỗng: coi như chưa lấy được.
+            for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255; // Icon kiểu cũ không có độ trong suốt.
+        }
         BitmapSource image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
         image.Freeze();
         return image;
+    }
+
+    private static bool IsBlank(byte[] pixels, out bool hasColor)
+    {
+        hasColor = false;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] != 0) return false;
+            hasColor |= (pixels[i] | pixels[i + 1] | pixels[i + 2]) != 0;
+        }
+        return true;
     }
 
     /// <summary>Các đối tượng COM của Explorer cần luồng STA riêng.</summary>
@@ -330,6 +363,9 @@ internal static class Native
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("user32.dll", EntryPoint = "PrivateExtractIconsW", CharSet = CharSet.Unicode)]
+    private static extern uint PrivateExtractIcons(string file, int index, int width, int height, [Out] IntPtr[] icons, IntPtr ids,
+        uint count, uint flags);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
