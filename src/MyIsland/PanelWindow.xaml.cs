@@ -29,6 +29,7 @@ public partial class PanelWindow : Window
     private IntPtr _hwnd;
     private IntPtr _previousWindow;
     private DateTime _lastInUse;
+    private bool _openedByDrag;
 
     public PanelWindow()
     {
@@ -126,6 +127,7 @@ public partial class PanelWindow : Window
     {
         _tabs[(int)tab].Tab.IsChecked = true;
         _lastInUse = DateTime.UtcNow;
+        _openedByDrag = !takeKeyboard;
         double screen = SystemParameters.PrimaryScreenWidth;
         Left = Math.Clamp((centerX ?? screen / 2) - Width / 2, 8, Math.Max(8, screen - Width - 8));
         Top = DockTop() - GapAboveDock - Height;
@@ -178,6 +180,12 @@ public partial class PanelWindow : Window
         }, DispatcherPriority.Background);
     }
 
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        _openedByDrag = false;
+        base.OnPreviewMouseDown(e);
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         bool altF4 = e.Key == Key.System && e.SystemKey == Key.F4;
@@ -207,8 +215,9 @@ public partial class PanelWindow : Window
         if (!IsVisible) return;
 
         Controls.UpdateVolume(AudioVolume.Get());
-        // Bảng mở lúc đang kéo file thì chưa có bàn phím, nên phải tự đóng khi chuột rời đi.
-        if (HasKeyboard || IsMouseNear()) _lastInUse = DateTime.UtcNow;
+        // Bảng mở lúc đang kéo file thì tự đóng khi chuột rời đi, trừ khi người dùng đã bấm vào nó.
+        // Có bàn phím chưa đủ: thả file xong Windows có thể tự chuyển bàn phím sang bảng này.
+        if ((HasKeyboard && !_openedByDrag) || IsMouseNear()) _lastInUse = DateTime.UtcNow;
         else if (DateTime.UtcNow - _lastInUse > TimeSpan.FromSeconds(1.5)) ClosePanel();
     }
 
