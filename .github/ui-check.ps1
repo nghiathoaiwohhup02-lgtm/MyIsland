@@ -239,7 +239,9 @@ Try-Check 'hides for a full-screen app and comes back' {
 Try-Check 'the system tray can be shown for a while' {
   Click-Tile 'Điều khiển*'; $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Khay hệ thống'
   $r = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c).Current.BoundingRectangle
-  [U]::Move([int]($r.X + 5), [int]($r.Y + 5)); [U]::Button($true); [U]::Button($false); Start-Sleep 1
+  Write-Host "INFO tray button at $r, panel open $(Is-Open)"; Shot 'tray-before'
+  [U]::Move([int]($r.X + 5), [int]($r.Y + 5)); Start-Sleep -Milliseconds 200; [U]::Button($true); [U]::Button($false); Start-Sleep 1
+  Write-Host "INFO taskbar $([U]::IsWindowVisible($taskbar)), dock $([U]::IsWindowVisible($dock)), panel $(Is-Open)"; Shot 'tray-after'
   [U]::IsWindowVisible($taskbar) -and -not [U]::IsWindowVisible($dock)
 }
 Try-Check 'the dock returns afterwards' { Leave; Start-Sleep 7; [U]::IsWindowVisible($dock) -and -not [U]::IsWindowVisible($taskbar) }
