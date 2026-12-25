@@ -48,6 +48,7 @@ jobs:
 
       - name: Try the app on Windows
         shell: pwsh
+        timeout-minutes: 6
         run: ./.github/ui-check.ps1
 
       - uses: actions/upload-artifact@v4

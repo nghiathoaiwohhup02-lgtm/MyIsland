@@ -68,6 +68,7 @@ Start-Process $installed
 Check 'dock hides the taskbar' (Wait-Until 20 { -not [T]::Taskbar() })
 Start-Sleep 2
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path $run)) { New-Item $run | Out-Null }
 Set-ItemProperty $run MyIsland $installed # Như khi người dùng bật khởi động cùng Windows
 cmd /c (Get-ItemProperty $key).QuietUninstallString
 Check 'uninstall removes the program' (Wait-Until 40 { -not (Test-Path (Split-Path $installed)) })

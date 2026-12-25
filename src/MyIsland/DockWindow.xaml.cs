@@ -78,6 +78,7 @@ public partial class DockWindow : Window
 
         _glass.LightChanged += UseColorsFor;
         _panel.NowPlayingChanged += UpdateMusic;
+        _panel.IsVisibleChanged += OnPanelVisibleChanged;
         _dock.Items.CollectionChanged += (_, _) => ArrangeTiles();
         ArrangeTiles();
         UpdateMusic();
@@ -133,6 +134,7 @@ public partial class DockWindow : Window
         _pointerTimer.Stop();
         StopRendering();
         _panel.NowPlayingChanged -= UpdateMusic;
+        _panel.IsVisibleChanged -= OnPanelVisibleChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         Taskbar.Show();
         Taskbar.ReturnSpace();
@@ -350,6 +352,9 @@ public partial class DockWindow : Window
         StartRendering();
     }
 
+    // Bảng vừa mở hay đóng: icon thu nhỏ lại hoặc phóng to trở lại dù chuột không di chuyển.
+    private void OnPanelVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => StartRendering();
+
     private void StartRendering()
     {
         if (_rendering) return;
@@ -534,7 +539,12 @@ public partial class DockWindow : Window
         Native.SetNoActivate(_hwnd, false);
         Native.TakeForeground(_hwnd);
         _menuOpen = true;
-        menu.Closed += (_, _) => _menuOpen = false;
+        menu.Closed += (_, _) =>
+        {
+            _menuOpen = false;
+            StartRendering();
+        };
+        StartRendering();
         menu.PlacementTarget = target;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
         menu.VerticalOffset = -10;

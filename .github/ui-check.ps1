@@ -22,6 +22,10 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   public static int WorkBottom() { R r = new R(); Spi(0x30, 0, ref r, 0); return r.B; }
   public static int Bottom(IntPtr h) { R r; GetWindowRect(h, out r); return r.B; }
+  [StructLayout(LayoutKind.Sequential)] struct P { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string ClassAt(int x, int y) { var s = new System.Text.StringBuilder(200); GetClassName(WindowFromPoint(new P { X = x, Y = y }), s, 200); return s.ToString(); }
   public static void RightClick() { mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
   public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
@@ -188,16 +192,13 @@ Try-Check 'dock menu quits the app' {
 Try-Check 'dock launches an app' {
   Click-Tile 'File Explorer'
   $found = $false
-  for ($i = 0; $i -lt 20 -and -not $found; $i++) { Start-Sleep -Milliseconds 500; $found = [U]::FindClass('CabinetWClass') -ne [IntPtr]::Zero }
-  (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; $found
+  for ($i = 0; $i -lt 30 -and -not $found; $i++) { Start-Sleep -Milliseconds 500; $found = [U]::FindClass('CabinetWClass') -ne [IntPtr]::Zero }
+  $found
 }
-Start-Sleep 1; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 
-# 4. Kéo file thả vào
-Set-Content "$dir\bao-cao.txt" 'x'
-$rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
-$drag = [powershell]::Create(); $drag.Runspace = $rs
-$null = $drag.AddScript({ param($file)
+# 4. Kéo file thả vào, lúc có và không có cửa sổ khác đang mở
+$source = {
+  param($file)
   $f = New-Object System.Windows.Forms.Form -Property @{ Text = 'DragSource'; StartPosition = 'Manual'; Left = 40; Top = 60; Width = 200; Height = 150; TopMost = $true }
   $f.Add_MouseDown({
     $list = New-Object System.Collections.Specialized.StringCollection; $null = $list.Add($file)
@@ -206,18 +207,30 @@ $null = $drag.AddScript({ param($file)
     $f.Close()
   }.GetNewClosure())
   [System.Windows.Forms.Application]::Run($f)
-}).AddArgument("$dir\bao-cao.txt")
-$null = $drag.BeginInvoke()
-Try-Check 'dragging a file onto the dock adds a shortcut' {
+}
+function Drag-ToDock($file, $shot) {
+  Set-Content $file 'x'
+  $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+  $drag = [powershell]::Create(); $drag.Runspace = $rs
+  $null = $drag.AddScript($source).AddArgument($file); $null = $drag.BeginInvoke()
   for ($i = 0; $i -lt 20 -and [U]::Find('DragSource') -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
   Start-Sleep 1
   $r = (Tile 'Ghi chú').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2)
-  [U]::Move(140, 150); Start-Sleep -Milliseconds 200; [U]::Button($true); Start-Sleep -Milliseconds 200
+  [U]::Move(140, 150); Start-Sleep -Milliseconds 300
+  Write-Host "INFO under the pointer before dragging: $([U]::ClassAt(140, 150))"
+  [U]::Button($true); Start-Sleep -Milliseconds 300
   for ($i = 1; $i -le 20; $i++) { [U]::Move([int](140 + ($x - 140) * $i / 20), [int](150 + ($screen.Height - 185) * $i / 20)); Start-Sleep -Milliseconds 40 }
-  Start-Sleep 1; for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 35 - 20 * $i); Start-Sleep -Milliseconds 40 }
-  Start-Sleep -Milliseconds 400; [U]::Button($false); Start-Sleep 1; Shot 'launch'
-  (Get-Content "$data\shortcuts.json" -Raw) -like '*bao-cao.txt*'
+  Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
+  for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 35 - 20 * $i); Start-Sleep -Milliseconds 40 }
+  Start-Sleep -Milliseconds 400; [U]::Button($false); Start-Sleep 1; Shot $shot
+  (Test-Path "$data\shortcuts.json") -and (Get-Content "$data\shortcuts.json" -Raw) -like "*$(Split-Path $file -Leaf)*"
 }
+Start-Sleep 3
+Try-Check 'dragging a file onto the dock over an open window' { Drag-ToDock "$dir\bao-cao.txt" 'launch' }
+Leave; Start-Sleep 2
+(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+Try-Check 'dragging a file onto the dock over the desktop' { Drag-ToDock "$dir\hop-dong.txt" 'launch-desktop' }
 Leave; Start-Sleep 2
 Check 'the panel closes after dropping' (-not (Is-Open))
 
@@ -280,4 +293,6 @@ Check 'the guard exits too' (-not (Get-Process MyIsland -ErrorAction SilentlyCon
 $app.Refresh()
 if (Test-Path "$data\log.txt") { Write-Host '--- log.txt'; Get-Content "$data\log.txt" -Encoding utf8 | ForEach-Object { Write-Host "INFO $_" } }
 if (-not $app.HasExited) { Stop-Process -Id $app.Id }
-if ($script:failed) { throw "$($script:failed) check(s) failed" }
+# Thoát hẳn, vì cửa sổ nguồn kéo thả còn mở sẽ giữ tiến trình lại.
+if ($script:failed) { Write-Host "$($script:failed) check(s) failed"; [Environment]::Exit(1) }
+[Environment]::Exit(0)
