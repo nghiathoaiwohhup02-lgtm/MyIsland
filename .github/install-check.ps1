@@ -42,7 +42,19 @@ Running | Stop-Process; Start-Sleep 1
 
 Publish-Feed (Get-FileHash $NewExe -Algorithm SHA256).Hash.ToLower()
 Start-Process $installed
-Check 'updates itself' (Wait-Until 60 { (Version-Of $installed) -eq $newVersion -and (Running).Count -eq 1 })
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+Add-Type 'using System; using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t); public static IntPtr Island() { return FindWindow(null, "MyIsland"); } }'
+$mid = [int]([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width / 2)
+function Update-Button {
+  if ([M]::Island() -eq [IntPtr]::Zero) { return $null }
+  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), 'UpdateButton'
+  [System.Windows.Automation.AutomationElement]::FromHandle([M]::Island()).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+}
+$offered = Wait-Until 60 { [M]::SetCursorPos($mid, 400) | Out-Null; Start-Sleep 1; [M]::SetCursorPos($mid, 2) | Out-Null; Start-Sleep 1; [bool](Update-Button) }
+Check 'offers the update' $offered
+Check 'waits for the user before updating' ((Version-Of $installed) -eq $before)
+if ($offered) { (Update-Button).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Check 'one click updates the app' (Wait-Until 60 { (Version-Of $installed) -eq $newVersion -and (Running).Count -eq 1 })
 Start-Sleep 5
 Check 'updated version is listed' ($newVersion -like "$((Get-ItemProperty $key).DisplayVersion)*")
 Check 'exactly one copy runs after updating' (@(Get-Process MyIsland).Count -eq 1)

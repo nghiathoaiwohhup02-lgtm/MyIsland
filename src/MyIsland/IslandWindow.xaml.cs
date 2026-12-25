@@ -13,7 +13,7 @@ public partial class IslandWindow : Window
 {
     private const double CompactWidth = 120;
     private const double ActivityWidth = 280;
-    private const double PopupWidth = 320;
+    private const double PopupWidth = 380;
     private const double CompactHeight = 34;
     private const double PopupHeight = 42;
     private const double ExpandedWidth = 660;
@@ -38,6 +38,7 @@ public partial class IslandWindow : Window
     private DateTime _popupUntil;
     private (float Level, bool Muted)? _volume;
     private string _nowPlaying = "";
+    private string _updateVersion = "";
     private bool _wasInside;
     private bool _isExpanded;
     private bool _hiddenByUser;
@@ -87,10 +88,27 @@ public partial class IslandWindow : Window
         }
     }
 
-    /// <summary>Đang mở hoặc đang hẹn giờ, không nên khởi động lại app lúc này.</summary>
-    public bool IsInUse => _isExpanded || Widgets.Remaining is not null;
+    /// <summary>Người dùng bấm nút Cập nhật.</summary>
+    public event Action? UpdateRequested;
 
     public void SaveNotes() => Notes.Save();
+
+    public void ShowUpdate(string version)
+    {
+        _updateVersion = version;
+        UpdateButton.ToolTip = $"Cập nhật lên MyIsland {version}";
+        UpdateButton.Visibility = Visibility.Visible;
+        ShowMessage($"Có bản MyIsland {version}, trỏ vào đây để cập nhật");
+        UpdateActivity();
+    }
+
+    private void OnUpdateClick(object sender, RoutedEventArgs e)
+    {
+        UpdateButton.IsEnabled = false;
+        UpdateButton.Content = "Đang cập nhật...";
+        Notes.Save();
+        UpdateRequested?.Invoke();
+    }
 
     public void ShowMessage(string text)
     {
@@ -225,11 +243,13 @@ public partial class IslandWindow : Window
         if (!_isExpanded && Popup.IsVisible && DateTime.UtcNow > _popupUntil) ShowCompact();
     }
 
-    // Phần thu gọn ưu tiên hẹn giờ, rồi tới bài đang phát.
+    // Phần thu gọn ưu tiên hẹn giờ, rồi tới bài đang phát, cuối cùng là bản mới đang chờ.
     private void UpdateActivity()
     {
         ClockText.Text = DateTime.Now.ToString("HH:mm");
-        string activity = Widgets.Remaining is not null ? "\u23F1 " + Widgets.FormatRemaining() : _nowPlaying;
+        string activity = Widgets.Remaining is not null ? "\u23F1 " + Widgets.FormatRemaining()
+            : _nowPlaying.Length > 0 ? _nowPlaying
+            : _updateVersion.Length > 0 ? $"Có bản mới {_updateVersion}" : "";
         bool widthChanges = activity.Length > 0 != ActivityText.Text.Length > 0;
         ActivityText.Text = activity;
         ActivityText.Visibility = activity.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

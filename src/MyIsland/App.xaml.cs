@@ -13,6 +13,8 @@ public partial class App : Application
     private IslandWindow? _island;
     private DockWindow? _dock;
     private Forms.ToolStripMenuItem? _dockMenu;
+    private Forms.ToolStripMenuItem? _updateMenu;
+    private Version? _announced;
 
     public static string Version =>
         typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
@@ -104,32 +106,39 @@ public partial class App : Application
 
     private void StartUpdateChecks()
     {
+        bool first = true;
         _updateTimer.Interval = _updater.FirstCheck;
         _updateTimer.Tick += async (_, _) =>
         {
             _updateTimer.Stop();
             UpdateResult result = await _updater.CheckAsync();
-            if (result != UpdateResult.Ready)
-            {
-                if (_updateTimer.Interval < Updater.Interval) Updater.CleanUp();
-                _updateTimer.Interval = Updater.Interval;
-            }
-            else if (_island!.IsInUse)
-            {
-                _updateTimer.Interval = TimeSpan.FromMinutes(1); // Đang dùng đảo thì chờ, kẻo đóng giữa chừng.
-            }
-            else
-            {
-                _updater.Apply();
-                return;
-            }
+            if (result == UpdateResult.Ready) AnnounceUpdate();
+            else if (result == UpdateResult.UpToDate && first) Updater.CleanUp();
+            first = false;
+            _updateTimer.Interval = Updater.Interval;
             _updateTimer.Start();
         };
         _updateTimer.Start();
     }
 
+    // Mỗi bản chỉ báo một lần; nút Cập nhật thì ở lại trên đảo tới khi được bấm.
+    private void AnnounceUpdate()
+    {
+        if (_updater.ReadyVersion is not { } version || version == _announced) return;
+        _announced = version;
+        _island!.ShowUpdate(version.ToString());
+        _updateMenu!.Text = $"Cập nhật lên {version}";
+        _tray!.ShowBalloonTip(10_000, $"Có bản MyIsland {version}",
+            "Bấm vào đây để cập nhật. Dữ liệu của bạn được giữ nguyên.", Forms.ToolTipIcon.Info);
+    }
+
     private async Task CheckForUpdateNowAsync()
     {
+        if (_updater.ReadyVersion is not null)
+        {
+            _updater.Apply();
+            return;
+        }
         if (!Installer.IsRunningInstalled)
         {
             _island?.ShowMessage("Cần cài app thì mới tự cập nhật được");
@@ -137,7 +146,7 @@ public partial class App : Application
         }
         _island?.ShowMessage("Đang tìm bản mới...");
         UpdateResult result = await _updater.CheckAsync();
-        if (result == UpdateResult.Ready) _updater.Apply();
+        if (result == UpdateResult.Ready) AnnounceUpdate();
         else _island?.ShowMessage(result switch
         {
             UpdateResult.UpToDate => $"Đang dùng bản mới nhất ({Version})",
@@ -165,7 +174,10 @@ public partial class App : Application
         _dockMenu = new Forms.ToolStripMenuItem("Dùng dock thay taskbar");
         _dockMenu.Click += (_, _) => SetDock(_dock is null);
         menu.Items.Add(_dockMenu);
-        menu.Items.Add("Kiểm tra bản mới", null, async (_, _) => await CheckForUpdateNowAsync());
+        _updateMenu = new Forms.ToolStripMenuItem("Kiểm tra bản mới");
+        _updateMenu.Click += async (_, _) => await CheckForUpdateNowAsync();
+        menu.Items.Add(_updateMenu);
+        _island.UpdateRequested += _updater.Apply;
         if (Installer.IsRunningInstalled) menu.Items.Add("Gỡ cài đặt...", null, (_, _) => Uninstall());
         menu.Items.Add("Thoát", null, (_, _) => Shutdown());
 
@@ -176,6 +188,7 @@ public partial class App : Application
             ContextMenuStrip = menu,
             Visible = true,
         };
+        _tray.BalloonTipClicked += (_, _) => _updater.Apply();
         _tray.DoubleClick += (_, _) => _island?.ToggleUserHidden();
     }
 

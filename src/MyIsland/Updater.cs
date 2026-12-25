@@ -18,6 +18,9 @@ public sealed class Updater
     private readonly Uri _source = new(ReleaseUrl);
     private string? _readyFile;
 
+    /// <summary>Bản đã tải xong và chờ người dùng đồng ý cài.</summary>
+    public Version? ReadyVersion { get; private set; }
+
     public Updater()
     {
         // Chỉ để kiểm tra tự động: cho phép đổi nguồn, nhưng chỉ sang chính máy này.
@@ -30,7 +33,7 @@ public sealed class Updater
     }
 
     public TimeSpan FirstCheck { get; } = TimeSpan.FromSeconds(30);
-    public static TimeSpan Interval { get; } = TimeSpan.FromHours(6);
+    public static TimeSpan Interval { get; } = TimeSpan.FromMinutes(30);
 
     private static HttpClient CreateClient()
     {
@@ -42,7 +45,6 @@ public sealed class Updater
     /// <summary>Tải sẵn bản mới nếu có. <see cref="UpdateResult.Ready"/> nghĩa là gọi được <see cref="Apply"/>.</summary>
     public async Task<UpdateResult> CheckAsync()
     {
-        if (_readyFile is not null) return UpdateResult.Ready;
         try
         {
             using HttpResponseMessage response = await Http.GetAsync(_source);
@@ -52,7 +54,11 @@ public sealed class Updater
             if (release?.FindUpdate(typeof(App).Assembly.GetName().Version!) is not var (version, asset))
                 return UpdateResult.UpToDate;
 
-            _readyFile = await DownloadAsync(version, asset);
+            if (version != ReadyVersion)
+            {
+                _readyFile = await DownloadAsync(version, asset);
+                ReadyVersion = version;
+            }
             return UpdateResult.Ready;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
@@ -68,7 +74,6 @@ public sealed class Updater
     {
         if (_readyFile is null) return;
         Process.Start(new ProcessStartInfo(_readyFile, "--install"))?.Dispose();
-        _readyFile = null;
     }
 
     /// <summary>Dọn file cập nhật đã dùng xong.</summary>
@@ -92,6 +97,8 @@ public sealed class Updater
 
         Directory.CreateDirectory(Installer.UpdateFolder);
         string file = Path.Combine(Installer.UpdateFolder, $"MyIsland-{version}.exe");
+        // Đã tải từ lần trước nhưng người dùng chưa cập nhật thì dùng lại.
+        if (File.Exists(file) && await HashAsync(file) == asset.Sha256) return file;
         string partial = file + ".part";
         using (HttpResponseMessage response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
         {
@@ -101,15 +108,18 @@ public sealed class Updater
             await input.CopyToAsync(output);
         }
 
-        string hash;
-        await using (FileStream downloaded = File.OpenRead(partial))
-            hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(downloaded));
-        if (hash != asset.Sha256)
+        if (await HashAsync(partial) != asset.Sha256)
         {
             File.Delete(partial);
             throw new InvalidDataException($"Bản {version} tải về không khớp mã băm, đã bỏ.");
         }
         File.Move(partial, file, overwrite: true);
         return file;
+    }
+
+    private static async Task<string> HashAsync(string path)
+    {
+        await using FileStream file = File.OpenRead(path);
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(file));
     }
 }

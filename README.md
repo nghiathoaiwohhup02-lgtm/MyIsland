@@ -46,14 +46,15 @@ hoặc khi app bị tắt đột ngột (nhờ một tiến trình canh). Hiện
 
 Cần Windows 10 bản 2004 trở lên để có kính mờ; bản cũ hơn (từ 1809) dùng nền màu đặc.
 
-- **Cài:** tải `MyIsland-win-x64` ở tab **Actions** → lần build mới nhất → **Artifacts**, giải nén, chạy `MyIsland.exe` rồi chọn *Có*.
+- **Cài:** tải `MyIsland.exe` ở trang **Releases**, chạy rồi chọn *Có*. Chỉ cần làm một lần.
   App nằm ở `%LOCALAPPDATA%\Programs\MyIsland`, không cần quyền quản trị.
-- **Cập nhật:** bản đã cài tự kiểm tra GitHub Releases mỗi 6 giờ, đối chiếu mã SHA-256 rồi tự thay. Việc này chỉ chạy được khi repo
-  công khai và có bản phát hành. Mở một bản mới bằng tay cũng tự thay bản đang chạy.
+- **Cập nhật:** bản đã cài kiểm tra GitHub Releases mỗi 30 phút. Có bản mới thì app tải sẵn, đối chiếu mã SHA-256 rồi báo;
+  bấm vào thông báo hoặc nút *Cập nhật* trên đảo là xong. Việc này chỉ chạy được khi repo công khai.
+  Mở một bản mới bằng tay cũng tự thay bản đang chạy.
 - **Gỡ:** Cài đặt Windows → Ứng dụng → MyIsland, hoặc *Gỡ cài đặt...* ở khay hệ thống. App hỏi bạn muốn giữ hay xóa ghi chú.
 
-**Phát hành bản mới:** tăng `<Version>` trong `src/MyIsland/MyIsland.csproj`, đưa vào nhánh `main`, rồi vào
-**Actions** → **Build** → **Run workflow**. Bản chỉ được phát hành khi qua hết mọi kiểm tra.
+**Phát hành bản mới:** tăng `<Version>` trong `src/MyIsland/MyIsland.csproj` rồi đưa vào nhánh `main`.
+GitHub tự phát hành khi bản đó qua hết mọi kiểm tra; số phiên bản không đổi thì không phát hành.
 
 ## Phát triển
 

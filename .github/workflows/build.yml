@@ -78,9 +78,9 @@ jobs:
         shell: pwsh
         run: ./.github/install-check.ps1
 
-  # Chỉ chạy khi bấm "Run workflow" trên trang Actions: phát hành đúng file đã qua mọi kiểm tra.
+  # Khi mã vào main với số phiên bản mới: phát hành đúng file đã qua mọi kiểm tra, để app trên máy báo cập nhật.
   release:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main'
     needs: [test, build, install]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -96,4 +96,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/MyIsland/MyIsland.csproj)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Bản $version đã phát hành, bỏ qua."
+            exit 0
+          fi
           gh release create "v$version" MyIsland.exe --target "$GITHUB_SHA" --title "MyIsland $version" --generate-notes
