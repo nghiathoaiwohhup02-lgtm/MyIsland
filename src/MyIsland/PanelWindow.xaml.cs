@@ -52,12 +52,7 @@ public partial class PanelWindow : Window
         _glass.LightChanged += light => Shade.BeginAnimation(OpacityProperty,
             new DoubleAnimation(light ? 1 : 0, TimeSpan.FromMilliseconds(200)));
         _media = new MediaService(Dispatcher);
-        _media.Changed += info =>
-        {
-            Music.Update(info);
-            NowPlaying = info;
-            NowPlayingChanged?.Invoke();
-        };
+        _media.Changed += Music.Update;
         Music.Media = _media;
         Music.Settings = Widgets.Settings = _settings;
         Tasks.Store = Calendar.Store = _tasks;
@@ -70,14 +65,10 @@ public partial class PanelWindow : Window
 
     public event Action? UpdateRequested;
     public event Action? TrayRequested;
-    public event Action? NowPlayingChanged;
     /// <summary>Bảng vừa mở hoặc vừa đóng.</summary>
     public event Action? OpenChanged;
     /// <summary>Tin cần báo cho người dùng: icon và nội dung.</summary>
     public event Action<string, string>? Notified;
-
-    public MediaInfo? NowPlaying { get; private set; }
-    public string? Countdown => Widgets.Remaining is null ? null : Widgets.FormatRemaining();
 
     /// <summary>Chỗ bung ra khi mở bằng phím tắt.</summary>
     public Func<PanelAnchor> DefaultAnchor { get; set; } = null!;
@@ -88,6 +79,16 @@ public partial class PanelWindow : Window
         set
         {
             _settings.UseDock = value;
+            Storage.TrySave("settings", _settings);
+        }
+    }
+
+    public bool AutoHide
+    {
+        get => _settings.AutoHide;
+        set
+        {
+            _settings.AutoHide = value;
             Storage.TrySave("settings", _settings);
         }
     }

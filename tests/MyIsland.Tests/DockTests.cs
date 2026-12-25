@@ -117,3 +117,16 @@ public class LiquidGlassTests
         Assert.All(glass.Where((_, i) => i % 4 != 3), p => Assert.Equal(90, p));
     }
 }
+
+public class AppPathTests
+{
+    [Theory]
+    [InlineData(@"C:\Users\a\Zalo\Zalo.exe", @"C:\Users\a\Zalo\Zalo-25.1.1\Zalo.exe", false, true)]
+    [InlineData(@"C:\Users\a\Zalo\Zalo-24.9\Zalo.exe", @"C:\Users\a\Zalo\Zalo-25.1\Zalo.exe", true, true)]
+    [InlineData(@"C:\Autodesk\Revit 2024\Revit.exe", @"C:\Autodesk\Revit 2025\Revit.exe", false, false)]
+    [InlineData(@"C:\Autodesk\Revit 2024\Revit.exe", @"c:\autodesk\revit 2024\revit.exe", false, true)]
+    [InlineData(@"C:\Tools\One\app.exe", @"C:\Tools\Two\app.exe", true, false)]
+    [InlineData(@"C:\Zalo\Zalo.exe", @"C:\Zalo\Update.exe", true, false)]
+    public void RecognisesTheSameApp(string pinned, string running, bool pinnedIsGone, bool same) =>
+        Assert.Equal(same, AppPath.IsSameApp(pinned, running, () => pinnedIsGone));
+}

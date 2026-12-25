@@ -11,6 +11,8 @@ public sealed record DockPin(AppIdentity App, string Name, string Arguments = ""
 /// <summary>Một biểu tượng trên dock.</summary>
 public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChanged
 {
+    private static readonly SemaphoreSlim OneAtATime = new(1);
+
     private IReadOnlyList<AppWindow> _windows = [];
     private ImageSource? _icon;
 
@@ -36,7 +38,22 @@ public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChan
     {
         try
         {
-            Icon = await Native.RunOnStaThread(() => TileArt.ForApp(App));
+            // Mở nhiều icon cùng lúc thì Explorer đôi khi trả về rỗng, nên nạp lần lượt và thử lại vài lần.
+            await OneAtATime.WaitAsync();
+            try
+            {
+                for (int attempt = 1; attempt <= 3; attempt++)
+                {
+                    ImageSource? icon = await Native.RunOnStaThread(() => TileArt.ForApp(App));
+                    Icon = icon ?? TileArt.Unknown();
+                    if (icon is not null) break;
+                    await Task.Delay(700 * attempt);
+                }
+            }
+            finally
+            {
+                OneAtATime.Release();
+            }
         }
         catch (Exception ex)
         {
@@ -88,7 +105,14 @@ public sealed class DockItems
         {
             DockItem item = Items[i];
             // Lối tắt có tham số (như web app của Chrome) không phân biệt được với chính Chrome.
-            item.Windows = item.Arguments.Length == 0 && running.Remove(item.App, out var windows) ? windows : [];
+            var same = item.Arguments.Length > 0 ? [] : running.Keys.Where(item.App.Covers).ToList();
+            item.Windows = same.Count switch
+            {
+                0 => [],
+                1 => running[same[0]],
+                _ => [.. same.SelectMany(k => running[k])],
+            };
+            same.ForEach(k => running.Remove(k));
             if (!item.IsPinned && !item.IsRunning) Items.RemoveAt(i);
         }
         foreach (var (app, windows) in running)

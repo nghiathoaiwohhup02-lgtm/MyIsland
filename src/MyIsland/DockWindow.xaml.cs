@@ -36,12 +36,12 @@ public partial class DockWindow : Window
     private readonly GlassBackdrop _glass;
     private readonly Dictionary<DockItem, DockTile> _appTiles = [];
     private readonly Dictionary<DockTile, DateTime> _launching = [];
-    private readonly DockTile _start, _search, _calendar, _clock, _notes, _music, _controls, _trash;
+    private readonly DockTile _start, _controls, _trash;
     private readonly DispatcherTimer _pointerTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
 
     private DockTile? _update;
     private IntPtr _hwnd;
-    private DateTime _shownMinute;
+    private DateTime _keepOutUntil = DateTime.UtcNow.AddSeconds(3); // Mới mở thì hiện một lúc cho người dùng biết.
     private TimeSpan _lastFrame;
     private Point _dragStart;
     private double? _dragPointer;
@@ -50,7 +50,7 @@ public partial class DockWindow : Window
     private bool _rendering;
     private bool _menuOpen;
     private bool _covered;
-    private bool _called;
+    private bool _called = true;
     private bool _tucked;
     private bool _light;
     private bool _bubbleShown;
@@ -67,27 +67,20 @@ public partial class DockWindow : Window
         _glass = new GlassBackdrop(Glass, blur: 2) { VisibleInCaptures = panel.VisibleInCaptures };
 
         _start = Tool("Menu Start", TileArt.Launcher(), _ => Native.PressWindowsKey());
-        _search = Tool("Tìm kiếm", TileArt.Glyph("\uE721", "#6CD0FF", "#2A7DF0"), t => _panel.Toggle(PanelTab.Search, AnchorOf(t)));
-        _calendar = Tool("Lịch", TileArt.Calendar(DateTime.Now), t => _panel.Toggle(PanelTab.Calendar, AnchorOf(t)));
-        _clock = Tool("Đồng hồ", TileArt.Clock(DateTime.Now), t => _panel.Toggle(PanelTab.Widgets, AnchorOf(t)));
-        _notes = Tool("Ghi chú", TileArt.Glyph("\uE70B", "#FFE071", "#F2AE00"), t => _panel.Toggle(PanelTab.Notes, AnchorOf(t)));
-        _music = Tool("Nhạc", MusicIcon(), t => _panel.Toggle(PanelTab.Music, AnchorOf(t)));
         _controls = Tool("Điều khiển", TileArt.Glyph("\uE9E9", "#B9BEC7", "#6F757F"), t => _panel.Toggle(PanelTab.Controls, AnchorOf(t)));
         _trash = Tool("Thùng rác", TileArt.Trash(onLight: false), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
         _trash.DragOver += OnTrashDragOver;
         _trash.Drop += OnTrashDrop;
-        foreach (DockTile tool in (DockTile[])[_start, _search, _calendar, _clock, _notes, _music, _controls])
+        foreach (DockTile tool in (DockTile[])[_start, _controls])
         {
             tool.DragOver += OnToolDragOver;
             tool.Drop += OnToolDrop;
         }
 
         _glass.LightChanged += UseColorsFor;
-        _panel.NowPlayingChanged += UpdateMusic;
         _panel.OpenChanged += StartRendering;
         _dock.Items.CollectionChanged += OnItemsChanged;
         ArrangeTiles();
-        UpdateMusic();
         _pointerTimer.Tick += (_, _) => TrackPointer();
     }
 
@@ -131,7 +124,6 @@ public partial class DockWindow : Window
         _dock.Items.CollectionChanged -= OnItemsChanged;
         foreach (DockTile tile in _appTiles.Values) Detach(tile);
         StopRendering();
-        _panel.NowPlayingChanged -= UpdateMusic;
         _panel.OpenChanged -= StartRendering;
         base.OnClosed(e);
     }
@@ -186,9 +178,9 @@ public partial class DockWindow : Window
             _appTiles.Remove(gone);
         }
         order.Add(Separator());
-        order.AddRange([_search, _calendar, _clock, _notes, _music, _controls]);
+        order.Add(_controls);
         if (_update is not null) order.Add(_update);
-        order.AddRange([Separator(), _trash]);
+        order.Add(_trash);
 
         Strip.Children.Clear();
         foreach (UIElement element in order)
@@ -255,30 +247,6 @@ public partial class DockWindow : Window
     // Danh sách app dùng chung cho mọi dock, nên dock đóng đi phải thôi theo dõi.
     private static void Detach(DockTile tile) => tile.Item!.PropertyChanged -= tile.ItemChanged;
 
-    private ImageSource MusicIcon() => _panel.NowPlaying is { Cover: { } cover }
-        ? TileArt.Cover(cover) : TileArt.Glyph("\uE8D6", "#FF6B81", "#F2264B");
-
-    private void UpdateMusic()
-    {
-        _music.Icon = MusicIcon();
-        _music.Label = _panel.NowPlaying is { IsPlaying: true, Title.Length: > 0 } song ? song.Title : "Nhạc";
-    }
-
-    private void UpdateClock()
-    {
-        DateTime now = DateTime.Now;
-        _clock.Label = _panel.Countdown is { } left ? $"Còn {left}" : now.ToString("HH:mm");
-        var minute = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0);
-        if (minute == _shownMinute) return;
-        _clock.Icon = TileArt.Clock(now);
-        if (minute.Date != _shownMinute.Date)
-        {
-            _calendar.Icon = TileArt.Calendar(now);
-            _calendar.Label = $"Lịch, {now:dd/MM/yyyy}";
-        }
-        _shownMinute = minute;
-    }
-
     // ---------------- Theo dõi cửa sổ
 
     /// <summary>Gọi vài lần mỗi giây với thứ đang che màn hình này.</summary>
@@ -306,9 +274,10 @@ public partial class DockWindow : Window
             _launching.Remove(tile);
             tile.StopBounce();
         }
-        UpdateClock();
-        // Chỉ cần canh chuột ở mép dưới khi có cửa sổ đang che dock.
-        _pointerTimer.IsEnabled = _covered || _called;
+        // Taskbar đã ẩn, nên nhãn của icon này kiêm luôn đồng hồ.
+        _controls.Label = $"Điều khiển, {DateTime.Now:HH:mm dd/MM}";
+        // Chỉ cần canh chuột ở mép dưới khi dock đang ẩn hoặc sắp ẩn.
+        _pointerTimer.IsEnabled = ShouldHide || _called;
     }
 
     // ---------------- Tự ẩn khi có cửa sổ phóng to
@@ -326,15 +295,17 @@ public partial class DockWindow : Window
 
         double half = Bar.ActualWidth / 2 + 12;
         bool onDock = !_tucked && Math.Abs(p.X - ActualWidth / 2) < half && p.Y > ActualHeight - Strip.ActualHeight - 20;
-        bool inUse = atEdge || onDock || _menuOpen || _dragging || _panel.IsOpenOn(Screen) || _launching.Count > 0;
+        bool inUse = atEdge || onDock || _menuOpen || _dragging || _panel.IsOpenOn(Screen) || _launching.Count > 0 || DateTime.UtcNow < _keepOutUntil;
         _awayTicks = inUse ? 0 : _awayTicks + 1;
         if (_awayTicks >= AwayTicks) _called = false;
         UpdateTucked();
     }
 
+    private bool ShouldHide => _panel.AutoHide || _covered;
+
     private void UpdateTucked()
     {
-        bool tuck = _covered && !_called;
+        bool tuck = ShouldHide && !_called;
         if (tuck == _tucked) return;
         _tucked = tuck;
         if (!tuck) Stage.Visibility = Visibility.Visible;
@@ -538,6 +509,7 @@ public partial class DockWindow : Window
         AddCommand(menu, "Hiện khay hệ thống (OneDrive, Zalo...)", _manager.ShowTaskbar);
         AddCommand(menu, "Task Manager", () => Run(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }, "Task Manager"));
         menu.Items.Add(new Separator());
+        AddCommand(menu, _panel.AutoHide ? "Luôn hiện dock" : "Tự ẩn dock, rê chuột mới hiện", () => _panel.AutoHide = !_panel.AutoHide);
         AddCommand(menu, _panel.VisibleInCaptures ? "Ẩn dock khỏi ảnh chụp màn hình" : "Hiện dock trong ảnh chụp màn hình",
             () => _app.SetVisibleInCaptures(!_panel.VisibleInCaptures));
         if (Installer.IsRunningInstalled)
