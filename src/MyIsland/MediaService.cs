@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -7,13 +8,14 @@ using Windows.Storage.Streams;
 
 namespace MyIsland;
 
-public sealed record MediaInfo(string Title, string Artist, bool IsPlaying, ImageSource? Cover);
+public sealed record MediaInfo(string Title, string Artist, string AppName, bool IsPlaying, ImageSource? Cover, int SourceCount);
 
 /// <summary>Theo dõi và điều khiển nhạc qua trình điều khiển media của Windows.</summary>
 public sealed class MediaService(Dispatcher ui)
 {
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
+    private string? _chosenApp;
     private int _refreshVersion;
 
     /// <summary>Phát trên luồng giao diện; null là không có gì đang mở.</summary>
@@ -25,6 +27,7 @@ public sealed class MediaService(Dispatcher ui)
         {
             _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             _manager.CurrentSessionChanged += (_, _) => ui.InvokeAsync(AttachCurrentSession);
+            _manager.SessionsChanged += (_, _) => ui.InvokeAsync(AttachCurrentSession);
             AttachCurrentSession();
         }
         catch (Exception ex)
@@ -36,6 +39,49 @@ public sealed class MediaService(Dispatcher ui)
     public Task PreviousAsync() => SendAsync(async s => await s.TrySkipPreviousAsync());
     public Task PlayPauseAsync() => SendAsync(async s => await s.TryTogglePlayPauseAsync());
     public Task NextAsync() => SendAsync(async s => await s.TrySkipNextAsync());
+
+    public Task SeekAsync(TimeSpan position) =>
+        SendAsync(async s => await s.TryChangePlaybackPositionAsync(position.Ticks));
+
+    /// <summary>Chuyển sang app đang phát kế tiếp.</summary>
+    public void SelectNextSource()
+    {
+        if (_manager is null) return;
+        var sessions = _manager.GetSessions();
+        if (sessions.Count < 2) return;
+        int index = sessions.ToList().FindIndex(s => s.SourceAppUserModelId == _session?.SourceAppUserModelId);
+        _chosenApp = sessions[(index + 1) % sessions.Count].SourceAppUserModelId;
+        AttachCurrentSession();
+    }
+
+    /// <summary>Vị trí đang phát và độ dài bài; độ dài 0 khi app không cho biết.</summary>
+    public (TimeSpan Position, TimeSpan Duration) GetTimeline()
+    {
+        if (_session is null) return default;
+        try
+        {
+            var timeline = _session.GetTimelineProperties();
+            TimeSpan position = timeline.Position, duration = timeline.EndTime - timeline.StartTime;
+            // App chỉ báo vị trí thỉnh thoảng, nên cộng thêm thời gian đã trôi qua.
+            if (IsPlaying(_session) && timeline.LastUpdatedTime.Year > 2000)
+                position += DateTimeOffset.Now - timeline.LastUpdatedTime;
+            return (position > duration ? duration : position, duration);
+        }
+        catch (COMException)
+        {
+            return default; // App nhạc vừa đóng.
+        }
+    }
+
+    private static bool IsPlaying(GlobalSystemMediaTransportControlsSession session) =>
+        session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+
+    // "SpotifyAB.SpotifyMusic_abc!Spotify" -> "Spotify", "chrome.exe" -> "chrome"
+    private static string AppName(string id)
+    {
+        string name = id[(id.LastIndexOfAny(['!', '\\']) + 1)..];
+        return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+    }
 
     private async Task SendAsync(Func<GlobalSystemMediaTransportControlsSession, Task<bool>> command)
     {
@@ -59,7 +105,8 @@ public sealed class MediaService(Dispatcher ui)
             _session.PlaybackInfoChanged -= OnSessionChanged;
         }
 
-        _session = _manager?.GetCurrentSession();
+        _session = _manager?.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId == _chosenApp)
+            ?? _manager?.GetCurrentSession();
 
         if (_session is not null)
         {
@@ -82,10 +129,9 @@ public sealed class MediaService(Dispatcher ui)
             if (_session is { } session)
             {
                 var properties = await session.TryGetMediaPropertiesAsync();
-                bool playing = session.GetPlaybackInfo()?.PlaybackStatus
-                    == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
                 ImageSource? cover = await LoadCoverAsync(properties?.Thumbnail);
-                info = new MediaInfo(properties?.Title ?? "", properties?.Artist ?? "", playing, cover);
+                info = new MediaInfo(properties?.Title ?? "", properties?.Artist ?? "",
+                    AppName(session.SourceAppUserModelId), IsPlaying(session), cover, _manager!.GetSessions().Count);
             }
         }
         catch (Exception ex)

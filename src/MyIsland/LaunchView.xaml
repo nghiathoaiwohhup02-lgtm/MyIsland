@@ -15,11 +15,11 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Grid Width="72" Height="68" Background="Transparent">
-                            <Button Style="{StaticResource IconButton}" Width="68" Height="64"
+                            <Button Style="{StaticResource PlainButton}" Padding="0" Width="68" Height="64"
                                     ToolTip="{Binding Path}" Click="OnOpen">
                                 <StackPanel>
                                     <Image Source="{Binding Icon}" Width="32" Height="32" />
-                                    <TextBlock Text="{Binding Name}" FontFamily="Segoe UI" FontSize="11"
+                                    <TextBlock Text="{Binding Name}" FontSize="11"
                                                MaxWidth="62" Margin="0,4,0,0" TextAlignment="Center"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>

@@ -20,10 +20,10 @@ internal static class Native
     private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
     private const uint FILE_ATTRIBUTE_NORMAL = 0x80;
     private const int VK_LBUTTON = 0x01;
-    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-    private const int DWMWA_BORDER_COLOR = 34;
-    private const int WCA_ACCENT_POLICY = 19;
-    private const int ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
+    private const uint WDA_NONE = 0;
+    private const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
+    private const int HALFTONE = 4;
+    private const uint SRCCOPY = 0x00CC0020;
 
     // Màn hình nền và các lớp phủ của Windows cũng chiếm cả màn hình nhưng không phải app toàn màn hình.
     private static readonly HashSet<string> ShellClasses =
@@ -72,47 +72,44 @@ internal static class Native
 
     public static bool IsLeftButtonDown() => (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
 
-    /// <summary>Bật kính mờ (acrylic) sau cửa sổ. Windows tự dùng màu đặc khi tắt hiệu ứng trong suốt.</summary>
-    public static void EnableGlass(IntPtr hwnd, Color tint)
+    /// <summary>
+    /// Loại cửa sổ khỏi mọi ảnh chụp màn hình, để đảo chụp được thứ nằm phía sau nó.
+    /// Trả về false trên Windows 10 trước bản 2004.
+    /// </summary>
+    public static bool SetExcludedFromCapture(IntPtr hwnd, bool excluded) =>
+        SetWindowDisplayAffinity(hwnd, excluded ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+
+    /// <summary>Chụp một vùng màn hình và thu nhỏ vào mảng BGRA.</summary>
+    public static bool CaptureScreen(Int32Rect area, int width, int height, byte[] pixels)
     {
-        var margins = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-        DwmExtendFrameIntoClientArea(hwnd, ref margins);
-
-        // Tự bo góc bằng vùng cửa sổ, nên tắt kiểu bo và viền riêng của Windows 11.
-        // Windows 10 không có hai thuộc tính này và chỉ trả về mã lỗi, bỏ qua được.
-        int doNotRound = 1;
-        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref doNotRound, sizeof(int));
-        int noBorder = unchecked((int)0xFFFFFFFE);
-        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref noBorder, sizeof(int));
-
-        var policy = new ACCENT_POLICY
-        {
-            State = ACCENT_ENABLE_ACRYLICBLURBEHIND,
-            GradientColor = (uint)(tint.A << 24 | tint.B << 16 | tint.G << 8 | tint.R),
-        };
-        int size = Marshal.SizeOf<ACCENT_POLICY>();
-        IntPtr buffer = Marshal.AllocHGlobal(size);
+        IntPtr screen = GetDC(IntPtr.Zero);
+        if (screen == IntPtr.Zero) return false;
+        IntPtr memory = CreateCompatibleDC(screen);
+        IntPtr bitmap = CreateCompatibleBitmap(screen, width, height);
+        IntPtr previous = SelectObject(memory, bitmap);
         try
         {
-            Marshal.StructureToPtr(policy, buffer, false);
-            var data = new WINDOWCOMPOSITIONATTRIBDATA { Attribute = WCA_ACCENT_POLICY, Data = buffer, Size = size };
-            SetWindowCompositionAttribute(hwnd, ref data);
+            SetStretchBltMode(memory, HALFTONE);
+            if (!StretchBlt(memory, 0, 0, width, height, screen, area.X, area.Y, area.Width, area.Height, SRCCOPY))
+                return false;
+            SelectObject(memory, previous);
+            var header = new BITMAPINFOHEADER
+            {
+                biSize = Marshal.SizeOf<BITMAPINFOHEADER>(),
+                biWidth = width,
+                biHeight = -height,
+                biPlanes = 1,
+                biBitCount = 32,
+            };
+            return GetDIBits(memory, bitmap, 0, (uint)height, pixels, ref header, 0) == height;
         }
         finally
         {
-            Marshal.FreeHGlobal(buffer);
+            SelectObject(memory, previous);
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
         }
-    }
-
-    /// <summary>Chỉ giữ lại phần hình chữ nhật bo góc của cửa sổ (đơn vị pixel thật).</summary>
-    public static void SetRoundedRegion(IntPtr hwnd, Rect bounds, double radius)
-    {
-        int diameter = (int)Math.Round(radius * 2);
-        IntPtr region = CreateRoundRectRgn(
-            (int)Math.Floor(bounds.Left), (int)Math.Floor(bounds.Top),
-            (int)Math.Ceiling(bounds.Right) + 1, (int)Math.Ceiling(bounds.Bottom) + 1, diameter, diameter);
-        // Thành công thì Windows giữ vùng này; chỉ tự xóa khi thất bại.
-        if (SetWindowRgn(hwnd, region, true) == 0) DeleteObject(region);
     }
 
     /// <summary>Icon mà Explorer hiện cho file, thư mục hoặc liên kết web.</summary>
@@ -137,6 +134,91 @@ internal static class Native
             DestroyIcon(info.hIcon);
         }
     }
+
+    /// <summary>Icon của ứng dụng trong thư mục ảo AppsFolder (kể cả app từ Store).</summary>
+    public static ImageSource? GetAppIcon(string appId)
+    {
+        Guid id = typeof(IShellItemImageFactory).GUID;
+        if (SHCreateItemFromParsingName(@"shell:AppsFolder\" + appId, IntPtr.Zero, ref id, out IShellItemImageFactory? item) != 0
+            || item is null) return null;
+        try
+        {
+            const int iconOnly = 4;
+            if (item.GetImage(new SIZE { Width = 32, Height = 32 }, iconOnly, out IntPtr bitmap) != 0) return null;
+            try
+            {
+                return ToImageWithAlpha(bitmap);
+            }
+            finally
+            {
+                DeleteObject(bitmap);
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(item);
+        }
+    }
+
+    // CreateBitmapSourceFromHBitmap bỏ mất độ trong suốt nên phải đọc thẳng điểm ảnh.
+    private static BitmapSource? ToImageWithAlpha(IntPtr bitmap)
+    {
+        if (GetObject(bitmap, Marshal.SizeOf<BITMAP>(), out BITMAP info) == 0) return null;
+        int width = info.bmWidth, height = Math.Abs(info.bmHeight);
+        byte[] pixels = new byte[width * height * 4];
+        var header = new BITMAPINFOHEADER
+        {
+            biSize = Marshal.SizeOf<BITMAPINFOHEADER>(), biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32,
+        };
+        IntPtr screen = GetDC(IntPtr.Zero);
+        int lines = GetDIBits(screen, bitmap, 0, (uint)height, pixels, ref header, 0);
+        ReleaseDC(IntPtr.Zero, screen);
+        if (lines != height) return null;
+        BitmapSource image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
+        image.Freeze();
+        return image;
+    }
+
+    /// <summary>Các đối tượng COM của Explorer cần luồng STA riêng.</summary>
+    public static Task<T> RunOnStaThread<T>(Func<T> work)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                done.SetResult(work());
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SIZE { public int Width; public int Height; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAP
+    {
+        public int bmType; public int bmWidth; public int bmHeight; public int bmWidthBytes;
+        public ushort bmPlanes; public ushort bmBitsPixel; public IntPtr bmBits;
+    }
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr bitmap);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid id, out IShellItemImageFactory? item);
+    [DllImport("gdi32.dll", EntryPoint = "GetObjectW")]
+    private static extern int GetObject(IntPtr handle, int size, out BITMAP info);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X; public int Y; }
@@ -164,19 +246,32 @@ internal static class Native
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MARGINS { public int Left; public int Right; public int Top; public int Bottom; }
+    private struct BITMAPINFOHEADER
+    {
+        public int biSize; public int biWidth; public int biHeight; public short biPlanes; public short biBitCount;
+        public int biCompression; public int biSizeImage; public int biXPelsPerMeter; public int biYPelsPerMeter;
+        public int biClrUsed; public int biClrImportant;
+    }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ACCENT_POLICY { public int State; public int Flags; public uint GradientColor; public int AnimationId; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WINDOWCOMPOSITIONATTRIBDATA { public int Attribute; public IntPtr Data; public int Size; }
-
-    [DllImport("dwmapi.dll")] private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
-    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-    [DllImport("user32.dll")] private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINDOWCOMPOSITIONATTRIBDATA data);
-    [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr handle);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(IntPtr dc, int mode);
+    [DllImport("gdi32.dll")]
+    private static extern bool StretchBlt(IntPtr target, int x, int y, int width, int height,
+        IntPtr source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, uint operation);
+    [DllImport("gdi32.dll")]
+    private static extern int GetDIBits(IntPtr dc, IntPtr bitmap, uint start, uint lines, byte[] bits,
+        ref BITMAPINFOHEADER info, uint usage);
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

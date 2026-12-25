@@ -32,6 +32,13 @@ public partial class App : Application
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Ẩn/hiện đảo", null, (_, _) => _island?.ToggleUserHidden());
+        var captures = new Forms.ToolStripMenuItem("Hiện đảo trong ảnh chụp màn hình")
+        {
+            CheckOnClick = true,
+            Checked = _island!.VisibleInCaptures,
+        };
+        captures.CheckedChanged += (_, _) => _island!.VisibleInCaptures = captures.Checked;
+        menu.Items.Add(captures);
         menu.Items.Add("Thoát", null, (_, _) => Shutdown());
 
         _tray = new Forms.NotifyIcon

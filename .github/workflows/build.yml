@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'tests/**'
       - '.github/workflows/build.yml'
       - '.github/ui-check.ps1'
   workflow_dispatch:
@@ -18,13 +19,16 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: Run unit tests
+        run: dotnet test tests/MyIsland.Tests
 
       - name: Build MyIsland.exe
         shell: pwsh

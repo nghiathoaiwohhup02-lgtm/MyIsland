@@ -1,0 +1,33 @@
+<UserControl x:Class="MyIsland.SearchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <TextBox x:Name="QueryBox" DockPanel.Dock="Top" Margin="0,0,0,6" Tag="Tìm ứng dụng, cài đặt, file hoặc dán đường dẫn"
+                 TextChanged="OnQueryChanged" PreviewKeyDown="OnQueryKeyDown" />
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" FontSize="11" Margin="4,4,0,0"
+                   Text="Alt+Space để mở, Enter để chạy, Ctrl+Enter mở thư mục chứa, Esc để đóng"
+                   Foreground="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
+        <ListBox x:Name="Results" MouseLeftButtonUp="OnResultClick">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel>
+                        <Grid Width="22" Height="22" Margin="0,0,10,0">
+                            <TextBlock x:Name="Glyph" Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="17"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Image Source="{Binding Icon, Mode=OneTime}" />
+                        </Grid>
+                        <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" MaxWidth="260"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Detail}" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Kind}" Value="Setting">
+                            <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

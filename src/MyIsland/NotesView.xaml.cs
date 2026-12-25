@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace MyIsland;
@@ -29,11 +28,6 @@ public partial class NotesView : UserControl
         }
     }
 
-    /// <summary>Người dùng bấm vào ô gõ, cửa sổ cần nhận bàn phím.</summary>
-    public event Action? TypingRequested;
-
-    public bool IsTyping => Editor.IsKeyboardFocusWithin;
-
     public void Save()
     {
         _saveTimer.Stop();
@@ -50,8 +44,6 @@ public partial class NotesView : UserControl
             StatusText.Text = "Chưa lưu được, sẽ thử lại khi bạn gõ tiếp";
         }
     }
-
-    private void OnEditorMouseDown(object sender, MouseButtonEventArgs e) => TypingRequested?.Invoke();
 
     private void OnTextChanged(object sender, TextChangedEventArgs e)
     {

@@ -10,13 +10,17 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Border Width="96" Height="96" CornerRadius="10" Background="{StaticResource HoverFill}"
-                    VerticalAlignment="Center" Margin="0,0,16,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Border Width="132" Height="132" CornerRadius="16" Background="{StaticResource HoverFill}"
+                    VerticalAlignment="Center" Margin="0,0,18,0">
                 <Grid>
-                    <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="32"
+                    <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="40"
                                Foreground="{StaticResource SecondaryText}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <Border CornerRadius="10">
+                    <Border CornerRadius="16">
                         <Border.Background>
                             <ImageBrush x:Name="Cover" Stretch="UniformToFill" />
                         </Border.Background>
@@ -24,16 +28,40 @@
                 </Grid>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold"
-                           Foreground="{StaticResource PrimaryText}" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="ArtistText" FontSize="13" Margin="0,2,0,8"
+                <DockPanel>
+                    <Button x:Name="SourceButton" DockPanel.Dock="Right" Style="{StaticResource PlainButton}" FontSize="11"
+                            ToolTip="Chuyển sang app đang phát khác" Click="OnNextSource" />
+                    <TextBlock x:Name="TitleText" FontSize="17" FontWeight="SemiBold"
+                               Foreground="{StaticResource PrimaryText}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <TextBlock x:Name="ArtistText" FontSize="13" Margin="0,1,0,6"
                            Foreground="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
-                <StackPanel Orientation="Horizontal">
+                <DockPanel x:Name="Timeline">
+                    <TextBlock x:Name="PositionText" Width="38" FontSize="11" VerticalAlignment="Center"
+                               Foreground="{StaticResource SecondaryText}" />
+                    <TextBlock x:Name="DurationText" DockPanel.Dock="Right" Width="38" FontSize="11" TextAlignment="Right"
+                               VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" />
+                    <Slider x:Name="SeekSlider" Maximum="1" PreviewMouseLeftButtonUp="OnSeek" />
+                </DockPanel>
+                <DockPanel Margin="0,4,0,0">
                     <Button Style="{StaticResource IconButton}" Content="&#xE892;" ToolTip="Bài trước" Click="OnPrevious" />
-                    <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Content="&#xE768;"
+                    <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Content="&#xE768;" FontSize="20"
                             ToolTip="Phát/Tạm dừng" Click="OnPlayPause" />
                     <Button Style="{StaticResource IconButton}" Content="&#xE893;" ToolTip="Bài tiếp" Click="OnNext" />
-                </StackPanel>
+                    <Button x:Name="LyricsButton" DockPanel.Dock="Right" Style="{StaticResource PlainButton}" FontSize="12"
+                            Content="Lời" Click="OnToggleLyrics"
+                            ToolTip="Tìm lời trên lrclib.net (gửi tên bài và ca sĩ tới trang này)" />
+                    <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="14" Margin="14,0,6,0"
+                               VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" />
+                    <Slider x:Name="VolumeSlider" Maximum="100" VerticalAlignment="Center" Margin="0,0,8,0"
+                            ToolTip="Âm lượng của máy" ValueChanged="OnVolumeChanged" />
+                </DockPanel>
+            </StackPanel>
+            <StackPanel x:Name="LyricsPanel" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0" Visibility="Collapsed">
+                <TextBlock x:Name="LyricText" FontSize="14" FontWeight="SemiBold" TextAlignment="Center"
+                           Foreground="{StaticResource PrimaryText}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="NextLyricText" FontSize="12" TextAlignment="Center"
+                           Foreground="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
     </Grid>

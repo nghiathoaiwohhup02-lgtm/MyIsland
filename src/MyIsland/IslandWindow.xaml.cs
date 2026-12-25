@@ -1,7 +1,8 @@
+using System.Media;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -10,20 +11,33 @@ namespace MyIsland;
 
 public partial class IslandWindow : Window
 {
-    private const double CompactWidth = 190;
+    private const double CompactWidth = 120;
+    private const double ActivityWidth = 280;
+    private const double PopupWidth = 320;
     private const double CompactHeight = 34;
-    private const double ExpandedWidth = 480;
-    private const double ExpandedHeight = 210;
-    private const double MaxCornerRadius = 24;
+    private const double PopupHeight = 42;
+    private const double ExpandedWidth = 660;
+    private const double ExpandedHeight = 326;
+    private const double MaxCornerRadius = 28;
+    private const int SearchHotKey = 1;
+    private const int WM_HOTKEY = 0x0312;
+    private const int WM_CLIPBOARDUPDATE = 0x031D;
     private static readonly TimeSpan CloseDelay = TimeSpan.FromMilliseconds(400);
 
+    private readonly AppSettings _settings = Storage.Load<AppSettings>("settings");
+    private readonly TaskStore _tasks = new();
     private readonly MediaService _media;
+    private readonly GlassBackdrop _glass;
+    private readonly (RadioButton Tab, FrameworkElement View)[] _tabs;
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
-    private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
 
     private IntPtr _hwnd;
     private IntPtr _previousWindow;
     private DateTime _lastInside;
+    private DateTime _popupUntil;
+    private (float Level, bool Muted)? _volume;
+    private string _nowPlaying = "";
     private bool _wasInside;
     private bool _isExpanded;
     private bool _hiddenByUser;
@@ -32,15 +46,35 @@ public partial class IslandWindow : Window
     public IslandWindow()
     {
         InitializeComponent();
+        Resources.MergedDictionaries.Add(new TaskRow(_tasks));
+        _tabs =
+        [
+            (MusicTab, Music), (SearchTab, Search), (LaunchTab, Launch), (NotesTab, Notes), (TasksTab, Tasks),
+            (CalendarTab, Calendar), (ClipboardTab, Clips), (ControlsTab, Controls), (WidgetsTab, Widgets),
+        ];
 
+        _glass = new GlassBackdrop(Glass) { VisibleInCaptures = _settings.VisibleInCaptures };
         _media = new MediaService(Dispatcher);
         _media.Changed += OnMediaChanged;
         Music.Media = _media;
-        Notes.TypingRequested += AcceptKeyboard;
+        Music.Settings = Widgets.Settings = _settings;
+        Tasks.Store = Calendar.Store = _tasks;
+        Search.Opened += Collapse;
+        Controls.Opened += Collapse;
         MusicTab.IsChecked = true;
 
         _hoverTimer.Tick += (_, _) => TrackCursor();
         _statusTimer.Tick += (_, _) => UpdateStatus();
+    }
+
+    public bool VisibleInCaptures
+    {
+        get => _glass.VisibleInCaptures;
+        set
+        {
+            _glass.VisibleInCaptures = _settings.VisibleInCaptures = value;
+            Storage.TrySave("settings", _settings);
+        }
     }
 
     public void SaveNotes() => Notes.Save();
@@ -55,23 +89,30 @@ public partial class IslandWindow : Window
     {
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(_hwnd)!.AddHook(OnWindowMessage);
         Native.HideFromAltTab(_hwnd);
         Native.SetNoActivate(_hwnd, true);
-        // Nền WPF trong suốt để thấy lớp kính mờ do Windows vẽ bên dưới.
-        HwndSource.FromHwnd(_hwnd)!.CompositionTarget.BackgroundColor = Colors.Transparent;
-        Native.EnableGlass(_hwnd, Color.FromArgb(0x8C, 0x12, 0x12, 0x18));
+        Native.AddClipboardFormatListener(_hwnd);
+        // Alt+Space; thất bại khi app khác (như PowerToys Run) đã giữ phím này.
+        const uint altNoRepeat = 0x4001, space = 0x20;
+        bool hotKeyReady = Native.RegisterHotKey(_hwnd, SearchHotKey, altNoRepeat, space);
 
         PlaceAtTopCenter();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-        // Chưa ẩn/hiện ở đây: cửa sổ còn đang được tạo. Lần kiểm tra đầu là sau nửa giây.
-        UpdateClock();
+        // Chưa ẩn/hiện ở đây: cửa sổ còn đang được tạo. Lần kiểm tra đầu là từ bộ đếm giờ.
+        _volume = AudioVolume.Get();
+        UpdateActivity();
+        _glass.Start(_hwnd);
         _statusTimer.Start();
         _hoverTimer.Start();
+        if (!hotKeyReady) ShowPopup("\uE7BA", "Alt+Space đang được app khác dùng");
         await _media.StartAsync();
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        Native.UnregisterHotKey(_hwnd, SearchHotKey);
+        Native.RemoveClipboardFormatListener(_hwnd);
         // SystemEvents giữ tham chiếu tĩnh nên phải gỡ ra.
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         base.OnClosed(e);
@@ -96,8 +137,29 @@ public partial class IslandWindow : Window
         base.OnPreviewKeyDown(e);
     }
 
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
-        Dispatcher.InvokeAsync(PlaceAtTopCenter);
+    private IntPtr OnWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WM_CLIPBOARDUPDATE) _ = Clips.ReadClipboardAsync();
+        if (message == WM_HOTKEY && wParam.ToInt32() == SearchHotKey) ToggleSearch();
+        return IntPtr.Zero;
+    }
+
+    private void ToggleSearch()
+    {
+        if (!IsVisible) return;
+        if (_isExpanded && SearchTab.IsChecked == true && IsActive)
+        {
+            Collapse();
+            return;
+        }
+        SearchTab.IsChecked = true;
+        Expand();
+        AcceptKeyboard();
+        // Ô tìm kiếm chỉ nhận được bàn phím sau khi đã hiện ra.
+        Dispatcher.InvokeAsync(Search.FocusQuery, DispatcherPriority.Input);
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(PlaceAtTopCenter);
 
     private void PlaceAtTopCenter()
     {
@@ -107,12 +169,36 @@ public partial class IslandWindow : Window
 
     private void UpdateStatus()
     {
-        UpdateClock();
         _hiddenByFullscreen = Native.IsFullscreenAppOnSameMonitor(_hwnd);
         UpdateVisibility();
+
+        if (Widgets.TickTimer()) Notify("\uE916", "Hết giờ!");
+        foreach (TaskItem task in _tasks.TakeDueReminders()) Notify("\uEA8F", task.Text);
+
+        var volume = AudioVolume.Get();
+        if (volume != _volume)
+        {
+            _volume = volume;
+            if (volume is { } v && !_isExpanded)
+                ShowPopup(ControlsView.VolumeGlyph(volume), v.Muted ? "Tắt tiếng" : $"{Math.Round(v.Level * 100)}%",
+                    v.Level * 100, seconds: 1.5);
+        }
+        if (_isExpanded) Controls.UpdateVolume(volume);
+
+        UpdateActivity();
+        if (!_isExpanded && Popup.IsVisible && DateTime.UtcNow > _popupUntil) ShowCompact();
     }
 
-    private void UpdateClock() => ClockText.Text = DateTime.Now.ToString("HH:mm");
+    // Phần thu gọn ưu tiên hẹn giờ, rồi tới bài đang phát.
+    private void UpdateActivity()
+    {
+        ClockText.Text = DateTime.Now.ToString("HH:mm");
+        string activity = Widgets.Remaining is not null ? "\u23F1 " + Widgets.FormatRemaining() : _nowPlaying;
+        bool widthChanges = activity.Length > 0 != ActivityText.Text.Length > 0;
+        ActivityText.Text = activity;
+        ActivityText.Visibility = activity.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (widthChanges && Compact.Visibility == Visibility.Visible) ShowCompact();
+    }
 
     private void UpdateVisibility()
     {
@@ -132,33 +218,31 @@ public partial class IslandWindow : Window
     private void OnMediaChanged(MediaInfo? info)
     {
         Music.Update(info);
-        bool playing = info is { IsPlaying: true, Title.Length: > 0 };
-        NowPlayingText.Text = playing ? info!.Title : "";
-        NowPlayingText.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+        _nowPlaying = info is { IsPlaying: true, Title.Length: > 0 } ? info.Title : "";
+        UpdateActivity();
     }
 
     private void OnTabChecked(object sender, RoutedEventArgs e)
     {
-        Music.Visibility = VisibleWhen(MusicTab.IsChecked);
-        Launch.Visibility = VisibleWhen(LaunchTab.IsChecked);
-        Notes.Visibility = VisibleWhen(NotesTab.IsChecked);
+        foreach (var (tab, view) in _tabs)
+            view.Visibility = tab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static Visibility VisibleWhen(bool? value) =>
-        value == true ? Visibility.Visible : Visibility.Collapsed;
+    private void OnIslandSizeChanged(object sender, SizeChangedEventArgs e) =>
+        Glass.CornerRadius = Tint.CornerRadius = new CornerRadius(Math.Min(Island.ActualHeight / 2, MaxCornerRadius));
 
-    // Cửa sổ có kích thước cố định; chỉ phần hiện ra (và nhận chuột) co giãn theo đảo.
-    private void OnIslandSizeChanged(object sender, SizeChangedEventArgs e)
+    // Bấm vào ô gõ thì cửa sổ mới nhận bàn phím; các nút khác không lấy focus của app đang dùng.
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        double radius = Math.Min(Island.ActualHeight / 2, MaxCornerRadius);
-        Island.CornerRadius = new CornerRadius(radius);
-        if (_hwnd == IntPtr.Zero) return;
+        if (FindTextBox(e.OriginalSource as DependencyObject) is not null) AcceptKeyboard();
+    }
 
-        Matrix toDevice = PresentationSource.FromVisual(this)!.CompositionTarget.TransformToDevice;
-        Point topLeft = Island.TranslatePoint(new Point(0, 0), this);
-        Rect bounds = new(topLeft, new Size(Island.ActualWidth, Island.ActualHeight));
-        bounds.Transform(toDevice);
-        Native.SetRoundedRegion(_hwnd, bounds, radius * toDevice.M11);
+    private static TextBox? FindTextBox(DependencyObject? element)
+    {
+        while (element is not null and not TextBox)
+            element = element is System.Windows.Media.Visual
+                ? System.Windows.Media.VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+        return element as TextBox;
     }
 
     // Đang kéo file thì TrackCursor không mở đảo, nên mở từ sự kiện kéo.
@@ -186,9 +270,9 @@ public partial class IslandWindow : Window
         if (_isExpanded) return;
         _isExpanded = true;
         _lastInside = DateTime.UtcNow;
-        Compact.Visibility = Visibility.Collapsed;
-        Expanded.Visibility = Visibility.Visible;
+        ShowOnly(Expanded);
         AnimateTo(ExpandedWidth, ExpandedHeight);
+        _glass.SetFast(true);
     }
 
     private void Collapse()
@@ -197,15 +281,47 @@ public partial class IslandWindow : Window
         _isExpanded = false;
         Notes.Save();
         ReturnKeyboard();
-        Expanded.Visibility = Visibility.Collapsed;
-        Compact.Visibility = Visibility.Visible;
-        AnimateTo(CompactWidth, CompactHeight);
+        ShowCompact();
+        _glass.SetFast(false);
+    }
+
+    private void ShowCompact()
+    {
+        ShowOnly(Compact);
+        AnimateTo(ActivityText.Text.Length > 0 ? ActivityWidth : CompactWidth, CompactHeight);
+    }
+
+    private void Notify(string glyph, string text)
+    {
+        SystemSounds.Exclamation.Play();
+        if (_isExpanded) Collapse();
+        ShowPopup(glyph, text, seconds: 8);
+    }
+
+    /// <summary>Báo tin ngắn trên đảo khi đang thu gọn.</summary>
+    private void ShowPopup(string glyph, string text, double? level = null, double seconds = 4)
+    {
+        PopupGlyph.Text = glyph;
+        PopupText.Text = text;
+        PopupLevel.Visibility = level is null ? Visibility.Collapsed : Visibility.Visible;
+        PopupLevel.Value = level ?? 0;
+        _popupUntil = DateTime.UtcNow.AddSeconds(seconds);
+        ShowOnly(Popup);
+        AnimateTo(PopupWidth, PopupHeight);
+    }
+
+    private void ShowOnly(FrameworkElement shown)
+    {
+        foreach (FrameworkElement part in (FrameworkElement[])[Compact, Popup, Expanded])
+            part.Visibility = part == shown ? Visibility.Visible : Visibility.Collapsed;
+        shown.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
     }
 
     private void AnimateTo(double width, double height)
     {
-        var duration = TimeSpan.FromMilliseconds(220);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(320);
+        // Nảy nhẹ quá đích rồi dừng, cho cảm giác mềm.
+        var easing = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.18 };
         Island.BeginAnimation(WidthProperty, new DoubleAnimation(width, duration) { EasingFunction = easing });
         Island.BeginAnimation(HeightProperty, new DoubleAnimation(height, duration) { EasingFunction = easing });
     }
@@ -222,9 +338,9 @@ public partial class IslandWindow : Window
         }
         _wasInside = false;
 
-        // Đang gõ ghi chú thì giữ đảo mở dù chuột đã rời đi.
-        bool typing = IsActive && Notes.IsTyping;
-        if (typing || IsCursorOverIsland())
+        // Đang gõ, hoặc đang giữ chuột kéo thanh trượt, thì giữ đảo mở dù chuột đã rời đi.
+        bool typing = IsActive && Keyboard.FocusedElement is TextBox;
+        if (typing || Mouse.Captured is not null || IsCursorOverIsland())
         {
             _lastInside = DateTime.UtcNow;
             return;

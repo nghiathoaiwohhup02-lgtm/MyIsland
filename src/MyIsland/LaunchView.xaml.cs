@@ -12,6 +12,8 @@ public sealed record LaunchItem(string Path, string Name, ImageSource? Icon);
 
 public partial class LaunchView : UserControl
 {
+    private const string FileName = "shortcuts";
+
     private readonly ObservableCollection<LaunchItem> _items = [];
 
     public LaunchView()
@@ -20,7 +22,7 @@ public partial class LaunchView : UserControl
         ItemsList.ItemsSource = _items;
         try
         {
-            foreach (string path in Storage.LoadShortcuts()) _items.Add(CreateItem(path));
+            foreach (string path in Storage.Load<List<string>>(FileName)) _items.Add(CreateItem(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -72,17 +74,9 @@ public partial class LaunchView : UserControl
 
     private bool Save()
     {
-        try
-        {
-            Storage.SaveShortcuts(_items.Select(i => i.Path));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Storage.Log(ex);
-            StatusText.Text = "Không lưu được danh sách Mở nhanh";
-            return false;
-        }
+        if (Storage.TrySave(FileName, _items.Select(i => i.Path).ToList())) return true;
+        StatusText.Text = "Không lưu được danh sách Mở nhanh";
+        return false;
     }
 
     private void OnOpen(object sender, RoutedEventArgs e)

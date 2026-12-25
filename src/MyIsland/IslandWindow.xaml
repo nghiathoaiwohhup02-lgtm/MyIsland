@@ -2,41 +2,59 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MyIsland"
-        Title="MyIsland" Width="680" Height="380"
-        WindowStyle="None" ResizeMode="NoResize" Background="Transparent"
+        Title="MyIsland" Width="700" Height="360"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
-        FontFamily="Segoe UI" UseLayoutRounding="True">
-    <Border x:Name="Island" Width="190" Height="34" Margin="0,6,0,0" CornerRadius="17" ClipToBounds="True"
-            HorizontalAlignment="Center" VerticalAlignment="Top"
-            Background="{StaticResource GlassSheen}"
-            BorderBrush="{StaticResource GlassEdge}" BorderThickness="1"
-            AllowDrop="True" SizeChanged="OnIslandSizeChanged" DragEnter="OnIslandDragOver"
-            DragOver="OnIslandDragOver" Drop="OnIslandDrop">
-        <Grid>
-            <StackPanel x:Name="Compact" Orientation="Horizontal"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="ClockText" FontSize="13" FontWeight="SemiBold"
-                           Foreground="{StaticResource PrimaryText}" />
-                <TextBlock x:Name="NowPlayingText" FontSize="12" Margin="8,0,0,0" MaxWidth="120"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           Foreground="{StaticResource SecondaryText}" Visibility="Collapsed" />
+        FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True"
+        PreviewMouseLeftButtonDown="OnPreviewMouseDown">
+    <Grid x:Name="Island" Width="190" Height="34" Margin="0,6,0,0" AllowDrop="True"
+          HorizontalAlignment="Center" VerticalAlignment="Top"
+          SizeChanged="OnIslandSizeChanged" DragEnter="OnIslandDragOver" DragOver="OnIslandDragOver" Drop="OnIslandDrop">
+        <Border x:Name="Glass" />
+        <Border x:Name="Tint" Background="{StaticResource GlassTint}"
+                BorderBrush="{StaticResource GlassEdge}" BorderThickness="1" />
+
+        <Grid ClipToBounds="True">
+            <StackPanel x:Name="Compact" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="ClockText" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryText}" />
+                <TextBlock x:Name="ActivityText" FontSize="12" Margin="10,0,0,0" MaxWidth="190" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Foreground="{StaticResource SecondaryText}" />
             </StackPanel>
-            <DockPanel x:Name="Expanded" Width="448" Height="186" Margin="0,8,0,0"
-                       HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="Collapsed">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-                    <RadioButton x:Name="MusicTab" Style="{StaticResource TabButton}" Tag="&#xE8D6;"
-                                 Content="Nhạc" Checked="OnTabChecked" />
-                    <RadioButton x:Name="LaunchTab" Style="{StaticResource TabButton}" Tag="&#xE8A7;"
-                                 Content="Mở nhanh" Checked="OnTabChecked" />
-                    <RadioButton x:Name="NotesTab" Style="{StaticResource TabButton}" Tag="&#xE70B;"
-                                 Content="Ghi chú" Checked="OnTabChecked" />
+
+            <DockPanel x:Name="Popup" Margin="16,0" VerticalAlignment="Center" Visibility="Collapsed">
+                <TextBlock x:Name="PopupGlyph" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,0,10,0"
+                           VerticalAlignment="Center" Foreground="{StaticResource PrimaryText}" />
+                <TextBlock x:Name="PopupText" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{StaticResource PrimaryText}" />
+                <ProgressBar x:Name="PopupLevel" Height="4" Margin="12,0,0,0" BorderThickness="0" VerticalAlignment="Center"
+                             Background="#40FFFFFF" Foreground="#E6FFFFFF" />
+            </DockPanel>
+
+            <DockPanel x:Name="Expanded" Width="620" Height="296" HorizontalAlignment="Center" VerticalAlignment="Top"
+                       Margin="0,14,0,0" Visibility="Collapsed">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
+                    <RadioButton x:Name="MusicTab" Style="{StaticResource TabButton}" Tag="&#xE8D6;" Content="Nhạc" Checked="OnTabChecked" />
+                    <RadioButton x:Name="SearchTab" Style="{StaticResource TabButton}" Tag="&#xE721;" Content="Tìm kiếm" Checked="OnTabChecked" />
+                    <RadioButton x:Name="LaunchTab" Style="{StaticResource TabButton}" Tag="&#xE8A7;" Content="Mở nhanh" Checked="OnTabChecked" />
+                    <RadioButton x:Name="NotesTab" Style="{StaticResource TabButton}" Tag="&#xE70B;" Content="Ghi chú" Checked="OnTabChecked" />
+                    <RadioButton x:Name="TasksTab" Style="{StaticResource TabButton}" Tag="&#xE9D5;" Content="Việc" Checked="OnTabChecked" />
+                    <RadioButton x:Name="CalendarTab" Style="{StaticResource TabButton}" Tag="&#xE787;" Content="Lịch" Checked="OnTabChecked" />
+                    <RadioButton x:Name="ClipboardTab" Style="{StaticResource TabButton}" Tag="&#xE77F;" Content="Clipboard" Checked="OnTabChecked" />
+                    <RadioButton x:Name="ControlsTab" Style="{StaticResource TabButton}" Tag="&#xE9E9;" Content="Điều khiển" Checked="OnTabChecked" />
+                    <RadioButton x:Name="WidgetsTab" Style="{StaticResource TabButton}" Tag="&#xE9CA;" Content="Tiện ích" Checked="OnTabChecked" />
                 </StackPanel>
-                <Grid>
-                    <local:MusicView x:Name="Music" />
-                    <local:LaunchView x:Name="Launch" />
-                    <local:NotesView x:Name="Notes" />
+                <Grid Margin="0,0,0,2">
+                    <local:MusicView x:Name="Music" Visibility="Collapsed" />
+                    <local:SearchView x:Name="Search" Visibility="Collapsed" />
+                    <local:LaunchView x:Name="Launch" Visibility="Collapsed" />
+                    <local:NotesView x:Name="Notes" Visibility="Collapsed" />
+                    <local:TasksView x:Name="Tasks" Visibility="Collapsed" />
+                    <local:CalendarView x:Name="Calendar" Visibility="Collapsed" />
+                    <local:ClipboardView x:Name="Clips" Visibility="Collapsed" />
+                    <local:ControlsView x:Name="Controls" Visibility="Collapsed" />
+                    <local:WidgetsView x:Name="Widgets" Visibility="Collapsed" />
                 </Grid>
             </DockPanel>
         </Grid>
-    </Border>
+    </Grid>
 </Window>

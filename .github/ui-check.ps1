@@ -1,67 +1,191 @@
-# Mở MyIsland trên Windows thật, thử đóng/mở bằng chuột và chụp ảnh.
-# Ảnh được in vào log dạng base64 (dòng "IMG|tên|...") và lưu vào thư mục shots.
+# Dùng thử MyIsland trên Windows thật bằng chuột và bàn phím, có chụp ảnh từng tab.
+# Ảnh được in vào log dạng base64 (dòng "IMG|tên|...").
 param([string]$Exe = 'publish/MyIsland.exe')
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class U {
-  [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, B; }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
-  [DllImport("user32.dll")] public static extern int GetWindowRgnBox(IntPtr h, out R r);
-  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  public static IntPtr Find(string title) { return FindWindow(null, title); }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
+  public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
+  public static void Button(bool down) { mouse_event(down ? 2u : 4u, 0, 0, 0, UIntPtr.Zero); }
+  public static void Key(byte k, bool down) { keybd_event(k, 0, down ? 0u : 2u, UIntPtr.Zero); }
 }
 '@
-New-Item -ItemType Directory -Force shots | Out-Null
+$dir = Join-Path $env:RUNNER_TEMP 'uicheck'; New-Item -ItemType Directory -Force $dir | Out-Null
+$data = Join-Path $env:APPDATA 'MyIsland'
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $mid = [int]($screen.Width / 2)
-Write-Host "Screen $($screen.Width)x$($screen.Height), OS $([Environment]::OSVersion.Version)"
-
-# Hình nền sặc sỡ để nhìn rõ kính có mờ hay không.
-$bmp = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$colors = 'OrangeRed','Gold','SeaGreen','DodgerBlue','MediumPurple','White'
-for ($i = 0; $i * 40 -lt $screen.Width; $i++) {
-  $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromName($colors[$i % 6]))), $i * 40, 0, 40, $screen.Height)
+$script:failed = 0
+function Check($name, $ok) { if ($ok) { Write-Host "PASS $name" } else { Write-Host "FAIL $name"; $script:failed++ } }
+function Try-Check($name, [scriptblock]$test) {
+  try { Check $name (& $test) } catch { Write-Host "INFO $name : $($_.Exception.Message)"; Check $name $false }
 }
-$wall = Join-Path (Get-Location) 'shots/wall.bmp'
-$bmp.Save($wall, [System.Drawing.Imaging.ImageFormat]::Bmp); $g.Dispose(); $bmp.Dispose()
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' EnableTransparency 1 -ErrorAction SilentlyContinue
-[U]::SystemParametersInfo(20, 0, $wall, 3) | Out-Null
-(New-Object -ComObject Shell.Application).MinimizeAll()
-
 function Shot($name) {
-  $w = [Math]::Min(760, $screen.Width); $h = 420
+  $w = [Math]::Min(760, $screen.Width); $h = 380
   $b = New-Object System.Drawing.Bitmap $w, $h
-  $gr = [System.Drawing.Graphics]::FromImage($b)
-  $gr.CopyFromScreen($mid - [int]($w / 2), 0, 0, 0, $b.Size); $gr.Dispose()
-  $b.Save((Join-Path (Get-Location) "shots/$name.png"))
+  $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.CopyFromScreen($mid - [int]($w / 2), 0, 0, 0, $b.Size); $g.Dispose()
   $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
   $p = New-Object System.Drawing.Imaging.EncoderParameters 1
-  $p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]70)
+  $p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]75)
   $m = New-Object System.IO.MemoryStream; $b.Save($m, $codec, $p); $b.Dispose()
   $t = [Convert]::ToBase64String($m.ToArray())
   for ($i = 0; $i -lt $t.Length; $i += 4000) { Write-Host "IMG|$name|$($t.Substring($i, [Math]::Min(4000, $t.Length - $i)))" }
 }
-$script:failed = 0
-function Check($name, $ok) { if ($ok) { Write-Host "PASS $name" } else { Write-Host "FAIL $name"; $script:failed++ } }
-function Size { $r = New-Object U+R; [U]::GetWindowRgnBox($script:hwnd, [ref]$r) | Out-Null; Write-Host "island $($r.Rr - $r.L)x$($r.B - $r.T)"; $r.B - $r.T }
+function Pixel($x, $y) {
+  $b = New-Object System.Drawing.Bitmap 1, 1; $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.CopyFromScreen($x, $y, 0, 0, $b.Size); $c = $b.GetPixel(0, 0); $g.Dispose(); $b.Dispose(); $c.ToArgb()
+}
+function Start-Island {
+  $script:app = Start-Process $Exe -PassThru
+  for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; $script:hwnd = [U]::Find('MyIsland'); if ($hwnd -ne [IntPtr]::Zero) { break } }
+  Start-Sleep 5
+}
+function Element($id) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:hwnd)
+  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), $id
+  $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+}
+function Click-On($id) {
+  $e = Element $id; if (-not $e) { throw "không thấy $id" }
+  $r = $e.Current.BoundingRectangle
+  [U]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Milliseconds 150
+  [U]::Button($true); [U]::Button($false); Start-Sleep -Milliseconds 500
+}
+function Leave { [U]::Move(20, $screen.Height - 80); Start-Sleep -Milliseconds 1300 }
+function Is-Open { [bool](Element 'MusicTab') }
+function Open-Island { [U]::Move($mid, 0); Start-Sleep -Milliseconds 900 }
+function Paste($text) { Set-Clipboard $text; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep -Milliseconds 300 }
 
-[U]::SetCursorPos(5, $screen.Height - 5) | Out-Null
-$app = Start-Process $Exe -PassThru
-Start-Sleep 6
-$script:hwnd = [U]::FindWindow($null, 'MyIsland')
+Write-Host "Screen $($screen.Width)x$($screen.Height), OS $([Environment]::OSVersion.Version)"
+# Hình nền sặc sỡ để nhìn rõ kính có mờ hay không.
+$bmp = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$colors = 'OrangeRed','Gold','SeaGreen','DodgerBlue','MediumPurple','White'
+for ($i = 0; $i * 60 -lt $screen.Width; $i++) {
+  $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromName($colors[$i % 6]))), $i * 60, 0, 60, $screen.Height)
+}
+$bmp.Save("$dir\wall.bmp", [System.Drawing.Imaging.ImageFormat]::Bmp); $g.Dispose(); $bmp.Dispose()
+[U]::SystemParametersInfo(20, 0, "$dir\wall.bmp", 3) | Out-Null
+(New-Object -ComObject Shell.Application).MinimizeAll()
+[U]::Move(20, $screen.Height - 80); Start-Sleep 2
+
+# 1. Mặc định: đảo không lọt vào ảnh chụp màn hình
+$before = Pixel ($mid + 40) 22
+Start-Island
 Check 'app is running' (-not $app.HasExited)
-Check 'window found' ($hwnd -ne [IntPtr]::Zero)
-Check 'starts compact' ((Size) -lt 60); Shot 'compact'
-[U]::SetCursorPos($mid, 0) | Out-Null; Start-Sleep 1
-Check 'opens at the top edge' ((Size) -gt 150); Shot 'expanded'
-[U]::SetCursorPos($mid, 380) | Out-Null; Start-Sleep 2
-Check 'closes when the pointer leaves' ((Size) -lt 60); Shot 'closed'
+Check 'window is visible' ([U]::IsWindowVisible($hwnd))
+Check 'hidden from screenshots by default' ((Pixel ($mid + 40) 22) -eq $before)
+Stop-Process -Id $app.Id; Start-Sleep 1
 
-$log = Join-Path $env:APPDATA 'MyIsland/log.txt'
-if (Test-Path $log) { Write-Host '--- log.txt'; Get-Content $log }
+# 2. Bật "hiện trong ảnh chụp" để xem giao diện
+New-Item -ItemType Directory -Force $data | Out-Null
+Set-Content "$data\settings.json" '{ "VisibleInCaptures": true }'
+Start-Island
+Check 'starts closed' (-not (Is-Open)); Start-Sleep 1; Shot 'closed'
+Open-Island; Check 'opens when the pointer touches the top edge' (Is-Open); Start-Sleep 1; Shot 'music-empty'
+Leave; Check 'closes when the pointer leaves' (-not (Is-Open))
+
+Open-Island
+Try-Check 'notes are saved' {
+  Click-On 'NotesTab'; Click-On 'Editor'; Paste "Ghi chú có dấu`r`ndòng hai"; Start-Sleep 1.2; Shot 'notes'
+  (Get-Content "$data\notes.txt" -Raw -Encoding utf8) -eq "Ghi chú có dấu`r`ndòng hai"
+}
+Try-Check 'stays open while typing' { Leave; Is-Open }
+Try-Check 'Esc closes' { [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 600; -not (Is-Open) }
+
+Open-Island
+Try-Check 'task with a date is added' {
+  Click-On 'TasksTab'; Click-On 'NewTask'
+  Paste 'gọi mẹ 6h tối mai'; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+  Paste 'nộp báo cáo'; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1.2; Shot 'tasks'
+  $t = Get-Content "$data\tasks.json" -Raw -Encoding utf8 | ConvertFrom-Json
+  $t.Count -eq 2 -and $t[0].Text -eq 'gọi mẹ' -and "$($t[0].Time)" -like '18:00*'
+}
+Try-Check 'calendar shows' { Click-On 'CalendarTab'; Start-Sleep 1.2; Shot 'calendar'; [bool](Element 'MonthText') }
+Try-Check 'clipboard keeps copied text' {
+  Click-On 'ClipboardTab'; Start-Sleep 1.2; Shot 'clipboard'
+  $list = (Element 'Clips').FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::ListItem)))
+  $list.Count -ge 3
+}
+Try-Check 'controls show' { Click-On 'ControlsTab'; Start-Sleep 1.2; Shot 'controls'; [bool](Element 'BrightnessSlider') }
+Try-Check 'weather loads' {
+  Click-On 'WidgetsTab'; Click-On 'CityBox'; Paste 'Hà Nội'; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 5; Shot 'widgets'
+  (Element 'TemperatureText').Current.Name -match '\d'
+}
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Leave
+
+Try-Check 'Alt+Space search finds apps' {
+  [U]::Key(0x12, $true); [U]::Key(0x20, $true); [U]::Key(0x20, $false); [U]::Key(0x12, $false); Start-Sleep 1
+  [System.Windows.Forms.SendKeys]::SendWait('note'); Start-Sleep 5; Shot 'search'
+  $names = (Element 'Results').FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
+  Write-Host "INFO search: $($names -join ' / ')"
+  [bool]($names -match 'note')
+}
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Leave
+
+# Kéo thả thật từ một cửa sổ khác
+Set-Content "$dir\bao-cao.txt" 'x'
+Set-Content "$dir\drag.ps1" -Encoding utf8 @"
+Add-Type -AssemblyName System.Windows.Forms
+`$f = New-Object System.Windows.Forms.Form -Property @{ Text='DragSource'; StartPosition='Manual'; Left=100; Top=450; Width=200; Height=150; TopMost=`$true }
+`$f.Add_MouseDown({ `$d = New-Object System.Windows.Forms.DataObject; `$c = New-Object System.Collections.Specialized.StringCollection; `$c.Add('$dir\bao-cao.txt') | Out-Null; `$d.SetFileDropList(`$c); `$f.DoDragDrop(`$d, 'Copy,Link') | Out-Null })
+[System.Windows.Forms.Application]::Run(`$f)
+"@
+$drag = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\drag.ps1" -WindowStyle Hidden -PassThru
+Try-Check 'drag and drop adds a shortcut' {
+  for ($i = 0; $i -lt 20 -and [U]::Find('DragSource') -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
+  Start-Sleep 1
+  [U]::Move(200, 540); Start-Sleep -Milliseconds 200; [U]::Button($true); Start-Sleep -Milliseconds 200
+  for ($i = 1; $i -le 20; $i++) { [U]::Move([int](200 + ($mid - 200) * $i / 20), [int](540 - 520 * $i / 20)); Start-Sleep -Milliseconds 40 }
+  Start-Sleep 1; [U]::Move($mid, 160); Start-Sleep -Milliseconds 400; [U]::Move($mid + 5, 165); Start-Sleep -Milliseconds 400
+  [U]::Button($false); Start-Sleep 1.5; Shot 'launch'
+  (Get-Content "$data\shortcuts.json" -Raw) -like '*bao-cao.txt*'
+}
+Stop-Process -Id $drag.Id -ErrorAction SilentlyContinue; Leave
+
+# Nhạc giả qua trình điều khiển media của Windows
+Set-Content "$dir\music.ps1" -Encoding utf8 @'
+$null = [Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]
+$p = New-Object Windows.Media.Playback.MediaPlayer
+$p.CommandManager.IsEnabled = $false
+$s = $p.SystemMediaTransportControls
+$s.IsEnabled = $true; $s.IsPlayEnabled = $true; $s.IsPauseEnabled = $true; $s.IsNextEnabled = $true
+$s.DisplayUpdater.Type = 'Music'; $s.DisplayUpdater.MusicProperties.Title = 'Bài hát thử'; $s.DisplayUpdater.MusicProperties.Artist = 'Ca sĩ thử'
+$s.DisplayUpdater.Update()
+$t = New-Object Windows.Media.SystemMediaTransportControlsTimelineProperties
+$t.EndTime = [TimeSpan]::FromMinutes(4); $t.MaxSeekTime = $t.EndTime; $t.Position = [TimeSpan]::FromSeconds(65)
+$s.UpdateTimelineProperties($t); $s.PlaybackStatus = 'Playing'
+Start-Sleep 60
+'@
+$music = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\music.ps1" -WindowStyle Hidden -PassThru
+Try-Check 'music shows the playing song' {
+  Start-Sleep 5; Shot 'closed-music'; Open-Island; Click-On 'MusicTab'; Start-Sleep 1.2; Shot 'music'
+  (Element 'TitleText').Current.Name -eq 'Bài hát thử'
+}
+Stop-Process -Id $music.Id -ErrorAction SilentlyContinue; Leave
+
+# App toàn màn hình
+Try-Check 'hides for a full-screen app and comes back' {
+  $f = New-Object System.Windows.Forms.Form -Property @{ FormBorderStyle = 'None'; StartPosition = 'Manual'; Bounds = $screen; BackColor = 'Black' }
+  $f.Show(); [U]::Key(0x12, $true); [U]::SetForegroundWindow($f.Handle) | Out-Null; [U]::Key(0x12, $false); $f.Activate()
+  for ($i = 0; $i -lt 15; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+  $hidden = -not [U]::IsWindowVisible($hwnd)
+  $f.Close(); $f.Dispose(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep 1.5
+  Write-Host "INFO hidden=$hidden back=$([U]::IsWindowVisible($hwnd))"
+  $hidden -and [U]::IsWindowVisible($hwnd)
+}
+$app.Refresh()
+Check 'still running at the end' (-not $app.HasExited)
+Write-Host "INFO cpu $([Math]::Round($app.TotalProcessorTime.TotalSeconds, 1))s in $([Math]::Round(((Get-Date) - $app.StartTime).TotalSeconds))s, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB"
+if (Test-Path "$data\log.txt") { Write-Host '--- log.txt'; Get-Content "$data\log.txt" -Encoding utf8 | ForEach-Object { Write-Host "INFO $_" } }
 if (-not $app.HasExited) { Stop-Process -Id $app.Id }
 if ($script:failed) { throw "$($script:failed) check(s) failed" }
