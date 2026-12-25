@@ -9,9 +9,10 @@ namespace MyIsland;
 /// <summary>Một ứng dụng: file .exe, hoặc mã ứng dụng nếu là app dạng gói (từ Store).</summary>
 public sealed record AppIdentity(string Target, bool IsPackaged)
 {
+    // Explorer cho hình đẹp nhất nhưng đôi khi trả về rỗng lúc đang bận; khi đó lấy thẳng icon nằm trong file .exe.
     public ImageSource? LoadIcon() => IsPackaged
         ? Native.GetLargeIcon(@"shell:AppsFolder\" + Target)
-        : Native.GetLargeIcon(Target) ?? Native.GetShellIcon(Target, isUrl: false);
+        : Native.GetLargeIcon(Target) ?? Native.ExtractIcon(Target) ?? Native.GetShellIcon(Target, isUrl: false);
 
     /// <summary>App đang chạy <paramref name="running"/> có phải là app đã ghim này không.</summary>
     public bool Covers(AppIdentity running) => Equals(running)

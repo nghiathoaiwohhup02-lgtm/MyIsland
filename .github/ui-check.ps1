@@ -145,6 +145,18 @@ Stop-Process -Id $app.Id; Start-Sleep 2
 
 # 2. Hiện trong ảnh chụp để xem giao diện
 Set-Content "$data\settings.json" '{ "VisibleInCaptures": true, "UseDock": true }'
+# Dock đông app, như trên máy người dùng: app nào cũng phải có icon thật
+$pins = "$env:WINDIR\explorer.exe", "$env:WINDIR\regedit.exe", "$env:WINDIR\System32\mmc.exe", "$env:WINDIR\System32\charmap.exe",
+  "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "$env:ProgramFiles\Mozilla Firefox\firefox.exe", "$env:ProgramFiles\Git\git-bash.exe",
+  "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" | Where-Object { Test-Path $_ }
+$pins += Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\Common7\IDE\devenv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+Copy-Item "$data\dock.json" "$dir\dock.json" -ErrorAction SilentlyContinue
+ConvertTo-Json @($pins | ForEach-Object { @{ App = @{ Target = $_; IsPackaged = $false }; Name = [IO.Path]::GetFileNameWithoutExtension($_); Arguments = '' } }) -Depth 4 | Set-Content "$data\dock.json" -Encoding utf8
+Start-Island; Start-Sleep 4; Show-Dock; Shot 'many-icons'
+Write-Host "INFO $($pins.Count) pinned apps"
+Check 'every app has its own icon' (-not (Test-Path "$data\log.txt") -or -not (Select-String -Path "$data\log.txt" -Pattern 'Không lấy được icon' -Encoding utf8 -Quiet))
+Stop-Process -Id $app.Id; Start-Sleep 2; Remove-Item "$data\dock.json"
+if (Test-Path "$dir\dock.json") { Copy-Item "$dir\dock.json" "$data\dock.json" }
 Start-Island; Show-Dock; Shot 'dock'
 Try-Check 'icons grow under the pointer' {
   Hover-Tile 'Điều khiển*'; Shot 'dock-hover'

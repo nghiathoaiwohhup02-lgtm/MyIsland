@@ -46,7 +46,7 @@ public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChan
                 {
                     ImageSource? icon = await Native.RunOnStaThread(() => TileArt.ForApp(App));
                     Icon = icon ?? TileArt.Unknown();
-                    if (icon is not null) break;
+                    if (icon is not null) return;
                     await Task.Delay(700 * attempt);
                 }
             }
@@ -54,6 +54,7 @@ public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChan
             {
                 OneAtATime.Release();
             }
+            Storage.Log(new InvalidOperationException($"Không lấy được icon của {App.Target}"));
         }
         catch (Exception ex)
         {
