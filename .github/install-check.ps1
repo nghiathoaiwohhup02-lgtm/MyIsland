@@ -11,7 +11,9 @@ $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MyIsland.lnk"
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MyIsland'
 $data = "$env:APPDATA\MyIsland"
 function Version-Of($path) { (Get-Item $path).VersionInfo.FileVersion }
-function Running { @(Get-Process MyIsland -ErrorAction SilentlyContinue | Where-Object Path -eq $installed) }
+# Không tính tiến trình canh taskbar, vốn cũng là MyIsland.exe
+function Copies { @(Get-CimInstance Win32_Process -Filter "Name='MyIsland.exe'" | Where-Object CommandLine -notlike '*--taskbar-guard*') }
+function Running { @(Copies | Where-Object ExecutablePath -eq $installed | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }) }
 $newVersion = Version-Of $NewExe
 Write-Host "INFO $(Version-Of $Exe) -> $newVersion"
 
@@ -61,7 +63,7 @@ if ($offered) { (Update-Button).GetCurrentPattern([System.Windows.Automation.Inv
 Check 'one click updates the app' (Wait-Until 60 { (Version-Of $installed) -eq $newVersion -and (Running).Count -eq 1 })
 Start-Sleep 5
 Check 'updated version is listed' ($newVersion -like "$((Get-ItemProperty $key).DisplayVersion)*")
-Check 'exactly one copy runs after updating' (@(Get-CimInstance Win32_Process -Filter "Name='MyIsland.exe'" | Where-Object CommandLine -notlike '*--taskbar-guard*').Count -eq 1)
+Check 'exactly one copy runs after updating' ((Copies).Count -eq 1)
 Check 'notes survive the update' ((Get-Content "$data\notes.txt" -Encoding utf8) -eq 'giữ tôi lại')
 Check 'update files are cleaned up' (Wait-Until 15 { -not (Test-Path "$env:LOCALAPPDATA\MyIsland\updates\*.exe") })
 

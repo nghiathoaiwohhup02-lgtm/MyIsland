@@ -209,8 +209,7 @@ Try-Check 'the Start icon can be a personal picture' {
 }
 
 Try-Check 'the dock size slider works from the menu' {
-  Show-Dock; $rest = (Tile 'Menu Start').Current.BoundingRectangle
-  [U]::Move([int]($rest.X - 5), $screen.Height - 20); Start-Sleep -Milliseconds 400; [U]::RightClick(); Start-Sleep 1; Shot 'size-menu'
+  Hover-Tile 'Điều khiển*'; [U]::RightClick(); Start-Sleep 1; Shot 'size-menu'
   $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), 'DockSizeSlider'
   $slider = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
   $box = $slider.Current.BoundingRectangle; $y = [int]($box.Y + $box.Height / 2)
