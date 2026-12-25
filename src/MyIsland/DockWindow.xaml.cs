@@ -102,7 +102,7 @@ public partial class DockWindow : Window
 
     public void ShowUpdate(string version)
     {
-        ImageSource icon = TileArt.WithBadge(TileArt.Glyph("\uE896", "#5CC1FF", "#0B62EA"), "1");
+        TilePicture icon = TileArt.WithBadge(TileArt.Glyph("\uE896", "#5CC1FF", "#0B62EA"), "1");
         _update = Tool($"Cập nhật lên MyIsland {version}", icon, _ => _app.ApplyUpdate());
         ArrangeTiles();
     }
@@ -155,7 +155,7 @@ public partial class DockWindow : Window
 
     // ---------------- Các icon
 
-    private DockTile Tool(string label, ImageSource icon, Action<DockTile> clicked)
+    private DockTile Tool(string label, TilePicture icon, Action<DockTile> clicked)
     {
         var tile = new DockTile(label, icon);
         tile.Click += (_, _) => clicked(tile);
@@ -523,7 +523,7 @@ public partial class DockWindow : Window
 
     private static void ChooseIcon(string name, Action<string> chosen)
     {
-        var dialog = new OpenFileDialog { Title = $"Chọn icon cho {name}", Filter = "Ảnh (*.png;*.ico;*.jpg)|*.png;*.ico;*.jpg;*.jpeg" };
+        var dialog = new OpenFileDialog { Title = $"Chọn icon cho {name}", Filter = "Ảnh|*.png;*.jpg;*.jpeg;*.jfif;*.webp;*.heic;*.avif;*.bmp;*.gif;*.ico|Mọi file|*.*" };
         if (dialog.ShowDialog() == true) chosen(dialog.FileName);
     }
 
@@ -537,7 +537,7 @@ public partial class DockWindow : Window
         if (TrySaveIcon(TileArt.StartKey, path)) _manager.UpdateStartIcon();
     }
 
-    public void UpdateStartIcon(ImageSource icon) => _start.Icon = icon;
+    public void UpdateStartIcon(TilePicture icon) => _start.Icon = icon;
 
     private bool TrySaveIcon(string key, string? path)
     {
@@ -546,10 +546,10 @@ public partial class DockWindow : Window
             TileArt.SetCustom(key, path);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UnreadablePictureException)
         {
             Storage.Log(ex);
-            _app.ShowToast("\uE783", "Không dùng được ảnh này làm icon");
+            _app.ShowToast("\uE783", ex is UnreadablePictureException ? ex.Message : "Không mở được file ảnh, có thể app khác đang giữ nó", seconds: 8);
             return false;
         }
     }

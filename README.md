@@ -10,7 +10,7 @@ PixelPerch: chúng được vẽ từ phông icon của Windows và icon của c
 
 - Kính kiểu Liquid Glass: trong, bẻ cong hình phía sau ở mép và có viền bắt sáng. Hiệu ứng được tự vẽ mô phỏng.
 - Icon phóng to dần theo chuột, nảy lên khi đang mở app, có chấm dưới app đang chạy.
-- Mỗi màn hình có một dock, chiếm cùng một tỉ lệ của màn hình đó (đã kể Scale) và chỉnh riêng được ở menu chuột phải; chuyển động chạy theo tần số quét (120, 144 Hz...).
+- Mỗi màn hình có một dock, cỡ tính theo màn hình đó (đã kể Scale) và chỉnh riêng được ở menu chuột phải; chuyển động chạy theo tần số quét (120, 144 Hz...).
 - App ghim lần đầu lấy theo taskbar. Kéo để sắp xếp, kéo hẳn ra ngoài để bỏ ghim, thả file lên app để mở bằng app đó.
 - Chuột phải vào app: chọn cửa sổ, mở cửa sổ mới, giữ trong dock, **Đổi icon...** bằng ảnh của bạn (png, ico, jpg), thoát.
 - Chuột phải vào nút Start để dùng ảnh tài khoản Windows hoặc ảnh bất kỳ làm icon. Ảnh chỉ lưu trên máy.

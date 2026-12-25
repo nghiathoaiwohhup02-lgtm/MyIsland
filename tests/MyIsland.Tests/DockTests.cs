@@ -135,17 +135,43 @@ public class DockSizeTests
 {
     [Theory]
     [InlineData(1920, 1080, 1.0, 0.86)]
-    [InlineData(2560, 1600, 2.0, 0.573)]  // Laptop 2560 x 1600 ở Scale 200%: rộng bằng 1280 điểm.
+    [InlineData(2560, 1600, 2.0, 0.793)]  // Laptop 2560 x 1600 ở Scale 200%: icon khoảng 79 điểm ảnh.
     [InlineData(1080, 1920, 1.0, 0.86)]   // Dựng dọc.
-    [InlineData(1024, 768, 1.0, 0.516)]
-    [InlineData(3840, 2160, 1.0, 0.989)]
+    [InlineData(1024, 768, 1.0, 0.758)]
+    [InlineData(3840, 2160, 1.0, 0.988)]
     public void FollowsTheScreen(int width, int height, double scale, double size) =>
         Assert.Equal(size, DockSize.For(width, height, scale), 3);
+}
 
+public class TileGridTests
+{
     [Fact]
-    public void TakesTheSameShareOfEveryScreen()
+    public void EverythingIsCenteredOnWholePixelsAtEverySize()
     {
-        double desktop = DockSize.For(1920, 1080, 1) / 1920, laptop = DockSize.For(2560, 1600, 2) * 2 / 2560;
-        Assert.Equal(desktop, laptop, 6);
+        for (int pixels = 20; pixels <= 200; pixels++)
+        {
+            var (start, tile) = TileGrid.TileOf(pixels);
+            Assert.Equal(pixels, start * 2 + tile);
+
+            var (cell, gap, inset) = TileGrid.LauncherOf(tile);
+            Assert.Equal(tile, inset * 2 + cell * 3 + gap * 2);
+
+            var (x, y, width, height) = TileGrid.ContentOf(tile, 256, 200);
+            Assert.Equal((tile, tile), (x * 2 + width, y * 2 + height));
+            Assert.InRange(width / (double)tile, 0.65, 0.79);
+        }
     }
+}
+
+public class ImageKindTests
+{
+    [Theory]
+    [InlineData("89504E470D0A1A0A0000000D", "PNG")]
+    [InlineData("FFD8FFE000104A4649460001", "JPEG")]
+    [InlineData("524946462400000057454250", "WebP")]
+    [InlineData("000000186674797068656963", "HEIC")]
+    [InlineData("000000206674797061766966", "AVIF")]
+    [InlineData("3C68746D6C3E3C626F64793E", null)]
+    [InlineData("", null)]
+    public void LooksAtTheContent(string start, string? kind) => Assert.Equal(kind, ImageKind.Detect(Convert.FromHexString(start)));
 }

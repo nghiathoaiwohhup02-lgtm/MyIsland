@@ -22,13 +22,13 @@ public sealed class DockTile : Button
     // Icon vẽ sẵn ở vài cỡ. Mỗi lúc dùng cỡ sát nhất, nên không bao giờ phải thu nhỏ nhiều và không bị răng cưa.
     private static readonly double[] Levels = [1, 1.15, 1.35, 1.6];
     private readonly ImageSource?[] _levels = new ImageSource?[Levels.Length];
-    private ImageSource? _icon;
+    private TilePicture? _icon;
     private int _pixels;
     private int _level = -1;
     private double _scale = 0.05;
     private bool _pressed;
 
-    public DockTile(string label, ImageSource? icon)
+    public DockTile(string label, TilePicture? icon)
     {
         Focusable = false;
         AllowDrop = true;
@@ -67,7 +67,7 @@ public sealed class DockTile : Button
     private void DrawLevels()
     {
         for (int i = 0; i < Levels.Length; i++)
-            _levels[i] = _icon is null || _pixels == 0 ? null : TileArt.Fit(_icon, (int)Math.Round(_pixels * Levels[i]));
+            _levels[i] = _icon is null || _pixels == 0 ? null : _icon.Draw((int)Math.Round(_pixels * Levels[i]));
         _level = -1;
         UseLevel();
     }
@@ -90,7 +90,7 @@ public sealed class DockTile : Button
         set => AutomationProperties.SetName(this, value);
     }
 
-    public ImageSource? Icon
+    public TilePicture? Icon
     {
         set
         {
