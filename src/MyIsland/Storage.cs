@@ -8,6 +8,9 @@ public sealed class AppSettings
     /// <summary>Đảo có hiện trong ảnh chụp và chia sẻ màn hình không.</summary>
     public bool VisibleInCaptures { get; set; }
 
+    /// <summary>Dùng dock thay taskbar; null là chưa hỏi người dùng.</summary>
+    public bool? UseDock { get; set; }
+
     /// <summary>Tìm lời bài hát trên lrclib.net (gửi tên bài và ca sĩ).</summary>
     public bool ShowLyrics { get; set; }
 

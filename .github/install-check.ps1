@@ -15,6 +15,8 @@ function Running { @(Get-Process MyIsland -ErrorAction SilentlyContinue | Where-
 $newVersion = Version-Of $NewExe
 Write-Host "INFO $(Version-Of $Exe) -> $newVersion"
 
+New-Item -ItemType Directory -Force $data | Out-Null
+Set-Content "$data\settings.json" '{ "UseDock": false }'
 Start-Process $Exe '--install'
 Check 'installs and starts the installed copy' (Wait-Until 40 { (Running).Count -eq 1 })
 Check 'start menu shortcut' (Test-Path $shortcut)
@@ -47,8 +49,16 @@ Check 'exactly one copy runs after updating' (@(Get-Process MyIsland).Count -eq 
 Check 'notes survive the update' ((Get-Content "$data\notes.txt" -Encoding utf8) -eq 'giữ tôi lại')
 Check 'update files are cleaned up' (Wait-Until 15 { -not (Test-Path "$env:LOCALAPPDATA\MyIsland\updates\*.exe") })
 
+# Gỡ ngay khi dock đang bật: taskbar phải hiện lại
+Add-Type 'using System; using System.Runtime.InteropServices; public static class T { [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); public static bool Taskbar() { return IsWindowVisible(FindWindow("Shell_TrayWnd", null)); } }'
+Running | Stop-Process; Start-Sleep 2
+Set-Content "$data\settings.json" '{ "UseDock": true }'
+Start-Process $installed
+Check 'dock hides the taskbar' (Wait-Until 20 { -not [T]::Taskbar() })
+Start-Sleep 2
 cmd /c (Get-ItemProperty $key).QuietUninstallString
 Check 'uninstall removes the program' (Wait-Until 40 { -not (Test-Path (Split-Path $installed)) })
+Check 'uninstall brings the taskbar back' ([T]::Taskbar())
 Check 'uninstall stops the app' (-not (Get-Process MyIsland -ErrorAction SilentlyContinue))
 Check 'uninstall removes shortcut and entry' (-not (Test-Path $shortcut) -and -not (Test-Path $key))
 Check 'uninstall leaves no cache' (-not (Test-Path "$env:TEMP\.net\MyIsland") -and -not (Test-Path "$env:LOCALAPPDATA\MyIsland"))

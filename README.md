@@ -31,24 +31,36 @@ Vì vậy mặc định đảo không xuất hiện trong ảnh chụp hay khi c
 
 Dữ liệu và `log.txt` nằm ở `%APPDATA%\MyIsland`.
 
-## Chạy
+## Dock
 
-Tải bản build sẵn: tab **Actions** → lần build mới nhất → **Artifacts** → `MyIsland-win-x64`,
-giải nén rồi chạy `MyIsland.exe` (đã kèm .NET). Cần Windows 10 bản 2004 trở lên để có kính mờ;
-bản cũ hơn (từ 1809) dùng nền màu đặc.
+Dock kính mờ thay taskbar Windows, bật/tắt ở menu khay hệ thống hoặc menu chuột phải của dock.
 
-App không tự tải bản mới. Khi có bản mới, tải về và mở lên: bản đang chạy tự lưu rồi thoát, dữ liệu giữ nguyên.
-Số phiên bản hiện trên đảo lúc khởi động và ở đầu menu khay hệ thống.
+- App ghim (lần đầu lấy theo taskbar) và app đang chạy. Bấm để mở, chuyển tới hoặc thu nhỏ; Shift+bấm hay bấm nút giữa để mở thêm cửa sổ.
+- Kéo để sắp xếp, kéo file thả lên app để mở bằng app đó, chuột phải để ghim hoặc đóng.
+- Nút Start, tìm kiếm, âm lượng, pin, đồng hồ, thông báo. Nút `^` hiện tạm taskbar Windows để dùng khay hệ thống.
 
-Tự build, cần .NET 10 SDK:
+Dock chỉ ẩn cửa sổ taskbar, không đổi thiết lập nào của Windows. Taskbar hiện lại khi tắt dock, thoát, gỡ app,
+hoặc khi app bị tắt đột ngột (nhờ một tiến trình canh). Hiện chỉ hỗ trợ màn hình chính, chưa có ảnh xem trước cửa sổ.
+
+## Cài, cập nhật, gỡ
+
+Cần Windows 10 bản 2004 trở lên để có kính mờ; bản cũ hơn (từ 1809) dùng nền màu đặc.
+
+- **Cài:** tải `MyIsland-win-x64` ở tab **Actions** → lần build mới nhất → **Artifacts**, giải nén, chạy `MyIsland.exe` rồi chọn *Có*.
+  App nằm ở `%LOCALAPPDATA%\Programs\MyIsland`, không cần quyền quản trị.
+- **Cập nhật:** bản đã cài tự kiểm tra GitHub Releases mỗi 6 giờ, đối chiếu mã SHA-256 rồi tự thay. Việc này chỉ chạy được khi repo
+  công khai và có bản phát hành. Mở một bản mới bằng tay cũng tự thay bản đang chạy.
+- **Gỡ:** Cài đặt Windows → Ứng dụng → MyIsland, hoặc *Gỡ cài đặt...* ở khay hệ thống. App hỏi bạn muốn giữ hay xóa ghi chú.
+
+**Phát hành bản mới:** tăng `<Version>` trong `src/MyIsland/MyIsland.csproj`, đưa vào nhánh `main`, rồi vào
+**Actions** → **Build** → **Run workflow**. Bản chỉ được phát hành khi qua hết mọi kiểm tra.
+
+## Phát triển
 
 ```powershell
 dotnet run --project src/MyIsland
+dotnet test tests/MyIsland.Tests
 ```
 
-Kiểm tra tự động: `dotnet test tests/MyIsland.Tests`. Mỗi lần push, GitHub Actions còn chạy
-`.github/ui-check.ps1` để dùng thử app bằng chuột và bàn phím trên Windows.
-
-## Chưa làm
-
-- Dock thay taskbar.
+Mỗi lần push, GitHub Actions dùng thử app trên Windows (`.github/ui-check.ps1`) và thử trọn vòng
+cài, cập nhật, gỡ (`.github/install-check.ps1`).

@@ -14,6 +14,9 @@ public static class U {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
   public static IntPtr Find(string title) { return FindWindow(null, title); }
+  public static IntPtr FindClass(string name) { return FindWindow(name, null); }
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  public static void RightClick() { mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
   public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
   public static void Button(bool down) { mouse_event(down ? 2u : 4u, 0, 0, 0, UIntPtr.Zero); }
@@ -29,14 +32,14 @@ function Check($name, $ok) { if ($ok) { Write-Host "PASS $name" } else { Write-H
 function Try-Check($name, [scriptblock]$test) {
   try { Check $name (& $test) } catch { Write-Host "INFO $name : $($_.Exception.Message)"; Check $name $false }
 }
-function Shot($name) {
-  $w = [Math]::Min(760, $screen.Width); $h = 380
+function Shot($name, $top = 0, $h = 380) {
+  $w = [Math]::Min(760, $screen.Width)
   $b = New-Object System.Drawing.Bitmap $w, $h
   $g = [System.Drawing.Graphics]::FromImage($b)
   # Mỗi giây đảo ẩn khỏi ảnh chụp khoảng 50 ms để cập nhật nền; trúng lúc đó thì chụp lại.
   for ($try = 0; $try -lt 5; $try++) {
-    $g.CopyFromScreen($mid - [int]($w / 2), 0, 0, 0, $b.Size)
-    if ($b.GetPixel([int]($w / 2) + 40, 14).ToArgb() -ne $script:before) { break }
+    $g.CopyFromScreen($mid - [int]($w / 2), $top, 0, 0, $b.Size)
+    if ($top -or $b.GetPixel([int]($w / 2) + 40, 14).ToArgb() -ne $script:before) { break }
     Start-Sleep -Milliseconds 120
   }
   $g.Dispose()
@@ -59,13 +62,13 @@ function Start-Island {
   for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; $script:hwnd = [U]::Find('MyIsland'); if ($hwnd -ne [IntPtr]::Zero) { break } }
   Start-Sleep 5
 }
-function Element($id) {
-  $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:hwnd)
-  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), $id
+function Element($id, $window = $script:hwnd, $by = 'AutomationIdProperty') {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($window)
+  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::$by), $id
   $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
 }
-function Click-On($id) {
-  $e = Element $id; if (-not $e) { throw "không thấy $id" }
+function Click-On($id, $window = $script:hwnd, $by = 'AutomationIdProperty') {
+  $e = Element $id $window $by; if (-not $e) { throw "không thấy $id" }
   $r = $e.Current.BoundingRectangle
   [U]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Milliseconds 150
   [U]::Button($true); [U]::Button($false); Start-Sleep -Milliseconds 500
@@ -89,6 +92,8 @@ $bmp.Save("$dir\wall.bmp", [System.Drawing.Imaging.ImageFormat]::Bmp); $g.Dispos
 [U]::Move(20, $screen.Height - 80); Start-Sleep 2
 
 # 1. Mặc định: đảo không lọt vào ảnh chụp màn hình
+New-Item -ItemType Directory -Force $data | Out-Null
+Set-Content "$data\settings.json" '{ "UseDock": false }'
 $script:before = Pixel ($mid + 40) 14
 Start-Island
 Check 'app is running' (-not $app.HasExited)
@@ -105,7 +110,7 @@ Stop-Process -Id $app.Id; Start-Sleep 1
 
 # 2. Bật "hiện trong ảnh chụp" để xem giao diện
 New-Item -ItemType Directory -Force $data | Out-Null
-Set-Content "$data\settings.json" '{ "VisibleInCaptures": true }'
+Set-Content "$data\settings.json" '{ "VisibleInCaptures": true, "UseDock": false }'
 Start-Island
 Shot 'startup'; Start-Sleep 3
 Check 'starts closed' (-not (Is-Open)); Start-Sleep 1; Shot 'closed'
@@ -188,11 +193,22 @@ $s.DisplayUpdater.Update()
 $t = New-Object Windows.Media.SystemMediaTransportControlsTimelineProperties
 $t.EndTime = [TimeSpan]::FromMinutes(4); $t.MaxSeekTime = $t.EndTime; $t.Position = [TimeSpan]::FromSeconds(65)
 $s.UpdateTimelineProperties($t); $s.PlaybackStatus = 'Playing'
+# Báo sẵn sàng khi chính Windows đã thấy phiên phát này
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+$type = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
+$manager = $asTask.MakeGenericMethod($type).Invoke($null, @($type::RequestAsync())).Result
+for ($i = 0; $i -lt 60 -and -not $manager.GetCurrentSession(); $i++) { Start-Sleep -Milliseconds 500 }
+if ($manager.GetCurrentSession()) { Set-Content "$PSScriptRoot\playing" 'x' }
 Start-Sleep 60
 '@
 $music = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\music.ps1" -WindowStyle Hidden -PassThru
 Try-Check 'music shows the playing song' {
-  Start-Sleep 5; Shot 'closed-music'; Open-Island; Click-On 'MusicTab'; Start-Sleep 1.2; Shot 'music'
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while (-not (Test-Path "$dir\playing") -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 250 }
+  Write-Host "INFO player ready: $(Test-Path "$dir\playing") after $([Math]::Round($clock.Elapsed.TotalSeconds, 1))s"
+  Start-Sleep 2; Shot 'closed-music'; Open-Island; Click-On 'MusicTab'; Start-Sleep 1.2; Shot 'music'
   (Element 'TitleText').Current.Name -eq 'Bài hát thử'
 }
 Stop-Process -Id $music.Id -ErrorAction SilentlyContinue; Leave
@@ -210,6 +226,34 @@ Try-Check 'hides for a full-screen app and comes back' {
 $app.Refresh()
 Check 'still running at the end' (-not $app.HasExited)
 Write-Host "INFO cpu $([Math]::Round($app.TotalProcessorTime.TotalSeconds, 1))s in $([Math]::Round(((Get-Date) - $app.StartTime).TotalSeconds))s, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB"
+Stop-Process -Id $app.Id; Start-Sleep 1
+
+# Dock thay taskbar
+Set-Content "$data\settings.json" '{ "VisibleInCaptures": true, "UseDock": true }'
+$taskbar = [U]::FindClass('Shell_TrayWnd')
+Check 'taskbar is visible without the dock' ([U]::IsWindowVisible($taskbar))
+Start-Island
+$dock = [U]::Find('MyIsland Dock'); $dockTop = $screen.Height - 220
+Check 'dock replaces the taskbar' ([U]::IsWindowVisible($dock) -and -not [U]::IsWindowVisible($taskbar))
+$notepad = Start-Process notepad -PassThru; Start-Sleep 3
+$pad = (Get-Process notepad | Select-Object -First 1).MainWindowHandle
+Shot 'dock' $dockTop 220
+Try-Check 'dock button minimizes the active app' { Click-On 'Notepad' $dock 'NameProperty'; Start-Sleep 1; [U]::IsIconic($pad) }
+Try-Check 'dock button brings the app back' { Click-On 'Notepad' $dock 'NameProperty'; Start-Sleep 1; -not [U]::IsIconic($pad) -and [U]::GetForegroundWindow() -eq $pad }
+Try-Check 'dock menu closes the app' {
+  $r = (Element 'Notepad' $dock 'NameProperty').Current.BoundingRectangle
+  [U]::Move([int]($r.X + 20), [int]($r.Y + 20)); [U]::RightClick(); Start-Sleep 1; Shot 'dock-menu' $dockTop 220
+  [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{DOWN}{DOWN}{ENTER}'); Start-Sleep 2
+  -not (Get-Process -Id $notepad.Id -ErrorAction SilentlyContinue)
+}
+Try-Check 'dock clock opens the calendar' { Click-On 'ClockButton' $dock; Start-Sleep 1; [bool](Element 'MonthText') }
+Leave; Start-Sleep 3
+Try-Check 'taskbar can be shown for a while' { Click-On 'TrayButton' $dock; Start-Sleep 1; [U]::IsWindowVisible($taskbar) -and -not [U]::IsWindowVisible($dock) }
+Try-Check 'dock returns afterwards' { Start-Sleep 13; [U]::IsWindowVisible($dock) -and -not [U]::IsWindowVisible($taskbar) }
+Stop-Process -Id $app.Id -Force; Start-Sleep 3
+Check 'taskbar returns even if the app is killed' ([U]::IsWindowVisible($taskbar))
+Check 'the guard exits too' (-not (Get-Process MyIsland -ErrorAction SilentlyContinue))
+$app.Refresh()
 if (Test-Path "$data\log.txt") { Write-Host '--- log.txt'; Get-Content "$data\log.txt" -Encoding utf8 | ForEach-Object { Write-Host "INFO $_" } }
 if (-not $app.HasExited) { Stop-Process -Id $app.Id }
 if ($script:failed) { throw "$($script:failed) check(s) failed" }

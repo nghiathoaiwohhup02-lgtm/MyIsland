@@ -62,6 +62,20 @@ internal static class Native
         }
     }
 
+    /// <summary>Nhấn phím Windows, có thể kèm một phím khác.</summary>
+    public static void PressWindowsKey(char? with = null)
+    {
+        const byte leftWindows = 0x5B;
+        const uint keyUp = 2;
+        keybd_event(leftWindows, 0, 0, UIntPtr.Zero);
+        if (with is { } key)
+        {
+            keybd_event((byte)key, 0, 0, UIntPtr.Zero);
+            keybd_event((byte)key, 0, keyUp, UIntPtr.Zero);
+        }
+        keybd_event(leftWindows, 0, keyUp, UIntPtr.Zero);
+    }
+
     /// <summary>Yêu cầu các bản MyIsland khác đang chạy tự đóng.</summary>
     public static void CloseOtherIslands()
     {
@@ -167,6 +181,24 @@ internal static class Native
         }
     }
 
+    /// <summary>Tên hiển thị của ứng dụng trong thư mục ảo AppsFolder.</summary>
+    public static string? GetAppName(string appId)
+    {
+        Guid id = typeof(IShellItem).GUID;
+        if (SHCreateShellItem(@"shell:AppsFolder\" + appId, IntPtr.Zero, ref id, out IShellItem? item) != 0 || item is null) return null;
+        try
+        {
+            if (item.GetDisplayName(0, out IntPtr name) != 0) return null;
+            string? text = Marshal.PtrToStringUni(name);
+            Marshal.FreeCoTaskMem(name);
+            return text;
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(item);
+        }
+    }
+
     /// <summary>Icon của ứng dụng trong thư mục ảo AppsFolder (kể cả app từ Store).</summary>
     public static ImageSource? GetAppIcon(string appId)
     {
@@ -247,6 +279,16 @@ internal static class Native
         [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr bitmap);
     }
 
+    [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem
+    {
+        [PreserveSig] int BindToHandler(IntPtr context, ref Guid handler, ref Guid id, out IntPtr result);
+        [PreserveSig] int GetParent(out IntPtr parent);
+        [PreserveSig] int GetDisplayName(uint kind, out IntPtr name);
+    }
+
+    [DllImport("shell32.dll", EntryPoint = "SHCreateItemFromParsingName", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateShellItem(string path, IntPtr context, ref Guid id, out IShellItem? item);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid id, out IShellItemImageFactory? item);
     [DllImport("gdi32.dll", EntryPoint = "GetObjectW")]
@@ -312,6 +354,7 @@ internal static class Native
     private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string title);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")]
     private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();

@@ -67,6 +67,16 @@ public partial class IslandWindow : Window
         _statusTimer.Tick += (_, _) => UpdateStatus();
     }
 
+    public bool? UseDock
+    {
+        get => _settings.UseDock;
+        set
+        {
+            _settings.UseDock = value;
+            Storage.TrySave("settings", _settings);
+        }
+    }
+
     public bool VisibleInCaptures
     {
         get => _glass.VisibleInCaptures;
@@ -153,6 +163,17 @@ public partial class IslandWindow : Window
         return IntPtr.Zero;
     }
 
+    public void OpenCalendar() => OpenTab(CalendarTab);
+    public void OpenControls() => OpenTab(ControlsTab);
+
+    private void OpenTab(RadioButton tab)
+    {
+        if (!IsVisible) return;
+        tab.IsChecked = true;
+        Expand();
+        _lastInside = DateTime.UtcNow.AddSeconds(3); // Chờ chuột đi từ dock lên đảo.
+    }
+
     private void ToggleSearch()
     {
         if (!IsVisible) return;
@@ -161,6 +182,12 @@ public partial class IslandWindow : Window
             Collapse();
             return;
         }
+        OpenSearch();
+    }
+
+    public void OpenSearch()
+    {
+        if (!IsVisible) return;
         SearchTab.IsChecked = true;
         Expand();
         AcceptKeyboard();
