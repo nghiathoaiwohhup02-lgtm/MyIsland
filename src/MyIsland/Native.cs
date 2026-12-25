@@ -80,6 +80,20 @@ internal static class Native
         }
     }
 
+    /// <summary>Độ đục của một cửa sổ, kể cả của app khác: 0 là trong suốt hoàn toàn, 255 là bình thường.</summary>
+    public static void SetOpacity(IntPtr hwnd, byte opacity)
+    {
+        const int layered = 0x80000;
+        const uint byAlpha = 2;
+        int style = GetWindowLong(hwnd, GWL_EXSTYLE);
+        if ((style & layered) == 0)
+        {
+            if (opacity == 255) return; // Chưa từng làm trong suốt.
+            SetWindowLong(hwnd, GWL_EXSTYLE, style | layered);
+        }
+        SetLayeredWindowAttributes(hwnd, 0, opacity, byAlpha);
+    }
+
     /// <summary>Đặt vị trí (và cỡ, nếu có) theo pixel thật, không đổi thứ tự hay focus.</summary>
     public static void Place(IntPtr hwnd, double x, double y, double? width = null, double? height = null)
     {
@@ -358,6 +372,7 @@ internal static class Native
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint colorKey, byte alpha, uint flags);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
     [DllImport("user32.dll", EntryPoint = "PrivateExtractIconsW", CharSet = CharSet.Unicode)]

@@ -21,13 +21,18 @@ public static class TrayFlyout
     public static bool Open(PanelAnchor anchor)
     {
         _previousWindow = Native.GetForegroundWindow();
-        // Mũi tên chỉ bấm được khi taskbar đang hiện, nên hiện nó thoáng qua rồi ẩn lại ngay.
-        Taskbar.Show(mainOnly: true);
+        // Mũi tên chỉ bấm được khi taskbar đang hiện, nên cho nó hiện nhưng trong suốt.
+        Taskbar.ShowUnseen();
+        // Bảng mở ở góc màn hình rồi mới dời về dock; giấu tới khi dời xong. Lần đầu tiên bảng còn chưa được tạo.
+        IntPtr known = FindWindowEx(IntPtr.Zero, IntPtr.Zero, Windows11, null);
+        if (known != IntPtr.Zero) Native.SetOpacity(known, 0);
         try
         {
             if (!PressArrow()) return false;
             IntPtr flyout = WaitFor(() => Visible(Windows11) is var a && a != IntPtr.Zero ? a : Visible(Windows10), 1000);
             if (flyout == IntPtr.Zero) return false;
+            known = flyout;
+            Native.SetOpacity(flyout, 0);
             _wasOpened = true;
             // Đặt hai lần: sang màn hình có Scale khác thì Windows đổi cỡ bảng sau lần đầu.
             Place(flyout, anchor);
@@ -37,6 +42,7 @@ public static class TrayFlyout
         }
         finally
         {
+            if (known != IntPtr.Zero) Native.SetOpacity(known, 255);
             Taskbar.Hide();
         }
     }
@@ -104,10 +110,10 @@ public static class TrayFlyout
 
     private static IntPtr WaitFor(Func<IntPtr> find, int milliseconds)
     {
-        for (int waited = 0; waited < milliseconds; waited += 15)
+        for (int waited = 0; waited < milliseconds; waited += 5)
         {
             if (find() is var window && window != IntPtr.Zero) return window;
-            Thread.Sleep(15);
+            Thread.Sleep(5);
         }
         return IntPtr.Zero;
     }
