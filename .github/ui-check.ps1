@@ -46,14 +46,13 @@ function Shot($name) {
   $w = [Math]::Min(900, $screen.Width); $h = 470
   $b = New-Object System.Drawing.Bitmap $w, $h
   $g = [System.Drawing.Graphics]::FromImage($b)
-  # Mỗi giây app ẩn khỏi ảnh chụp khoảng 50 ms để cập nhật nền, nên chụp tới khi hai ảnh liền nhau cùng nặng gần như nhau.
-  $best = $null
-  for ($try = 0; $try -lt 3; $try++) {
+  # Mỗi giây app ẩn khỏi ảnh chụp khoảng 50 ms để cập nhật nền, nên chụp ba lần và lấy ảnh có dung lượng ở giữa.
+  $shots = foreach ($try in 1..3) {
     $g.CopyFromScreen($mid - [int]($w / 2), $screen.Height - $h, 0, 0, $b.Size)
-    $m = New-Object System.IO.MemoryStream; $b.Save($m, $codec, $quality)
-    if (-not $best -or $m.Length -gt $best.Length) { $best = $m }
+    $m = New-Object System.IO.MemoryStream; $b.Save($m, $codec, $quality); $m
     Start-Sleep -Milliseconds 130
   }
+  $best = @($shots | Sort-Object Length)[1]
   $g.Dispose(); $b.Dispose()
   $t = [Convert]::ToBase64String($best.ToArray())
   for ($i = 0; $i -lt $t.Length; $i += 4000) { Write-Host "IMG|$name|$($t.Substring($i, [Math]::Min(4000, $t.Length - $i)))" }
@@ -165,7 +164,7 @@ Try-Check 'clipboard keeps copied text' {
   Click-On 'ClipboardTab'; Start-Sleep 1
   (Element 'Clips').FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::ListItem))).Count -ge 2
 }
-Try-Check 'controls show' { Click-Tile 'Điều khiển'; Start-Sleep 1; Shot 'controls'; [bool](Element 'BrightnessSlider') }
+Try-Check 'controls show' { Click-Tile 'Điều khiển'; Start-Sleep 1; Shot 'controls'; (Is-Open) -and [bool](Element 'BrightnessSlider') }
 Try-Check 'weather loads' {
   Click-On 'WidgetsTab'; Click-On 'CityBox'; Paste 'Hà Nội'; Key '{ENTER}'; Start-Sleep 5; Shot 'widgets'
   (Element 'TemperatureText').Current.Name -match '\d'

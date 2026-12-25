@@ -156,6 +156,10 @@ public sealed class GlassBackdrop
         if (!Native.CaptureScreen(wider, fullWidth, fullHeight, raw) || raw.AsSpan().SequenceEqual(last)) return null;
 
         byte[] pixels = (byte[])raw.Clone();
+        var screen = System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle(area.X, area.Y, area.Width, area.Height)).Bounds;
+        LiquidGlass.FillOutside(pixels, fullWidth, fullHeight,
+            Math.Max(0, (int)Math.Ceiling((screen.Left - wider.X) / shrink)), Math.Max(0, (int)Math.Ceiling((screen.Top - wider.Y) / shrink)),
+            Math.Min(fullWidth, (int)((screen.Right - wider.X) / shrink)), Math.Min(fullHeight, (int)((screen.Bottom - wider.Y) / shrink)));
         Blur.Apply(pixels, fullWidth, fullHeight, blur);
         Blur.Saturate(pixels, 1.4);
         byte[] glass = LiquidGlass.Refract(pixels, margin, width, height, radius / Shrink, EdgeBand / Shrink, EdgeBend / Shrink);

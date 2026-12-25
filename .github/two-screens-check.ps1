@@ -40,7 +40,7 @@ public static class S {
   public static IntPtr[] Find(string title, string cls) {
     var l = new List<IntPtr>();
     EnumWindows((h, p) => { var t = new StringBuilder(200); GetWindowText(h, t, 200); var c = new StringBuilder(200); GetClassName(h, c, 200);
-      if ((title == null || t.ToString() == title) && (cls == null || c.ToString() == cls)) l.Add(h); return true; }, IntPtr.Zero);
+      if ((String.IsNullOrEmpty(title) || t.ToString() == title) && (String.IsNullOrEmpty(cls) || c.ToString() == cls)) l.Add(h); return true; }, IntPtr.Zero);
     return l.ToArray();
   }
 }

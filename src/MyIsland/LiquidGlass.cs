@@ -34,6 +34,24 @@ public static class LiquidGlass
         return result;
     }
 
+    /// <summary>
+    /// Phần ảnh nằm ngoài vùng có thật (ngoài màn hình) được lấp bằng điểm có thật gần nhất, để mép kính không bị ám đen.
+    /// </summary>
+    public static void FillOutside(byte[] pixels, int width, int height, int left, int top, int right, int bottom)
+    {
+        if (left <= 0 && top <= 0 && right >= width && bottom >= height) return;
+        if (left >= right || top >= bottom) return;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int fromX = Math.Clamp(x, left, right - 1), fromY = Math.Clamp(y, top, bottom - 1);
+                if (fromX != x || fromY != y)
+                    Array.Copy(pixels, (fromY * width + fromX) * 4, pixels, (y * width + x) * 4, 4);
+            }
+        }
+    }
+
     /// <summary>Khoảng cách tới mép gần nhất của hình chữ nhật bo góc, và hướng đi ra mép đó.</summary>
     private static (double Depth, double X, double Y) Edge(double x, double y, int width, int height, double radius)
     {

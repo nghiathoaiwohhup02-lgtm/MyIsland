@@ -101,6 +101,15 @@ public class LiquidGlassTests
     }
 
     [Fact]
+    public void FillsWhatLiesOutsideTheScreen()
+    {
+        byte[] pixels = new byte[4 * 4 * 4];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i / 16 < 3 ? 80 : 0); // Hàng cuối nằm ngoài màn hình.
+        LiquidGlass.FillOutside(pixels, 4, 4, 0, 0, 4, 3);
+        Assert.All(pixels, p => Assert.Equal(80, p));
+    }
+
+    [Fact]
     public void AFlatBackgroundStaysFlat()
     {
         byte[] flat = Enumerable.Repeat((byte)90, (Width + Margin * 2) * (Height + Margin * 2) * 4).ToArray();

@@ -8,7 +8,9 @@ PixelPerch: chúng được vẽ từ phông icon của Windows và icon của c
 
 ## Dock
 
+- Kính kiểu Liquid Glass: trong, bẻ cong hình phía sau ở mép và có viền bắt sáng. Hiệu ứng được tự vẽ mô phỏng.
 - Icon phóng to dần theo chuột, nảy lên khi đang mở app, có chấm dưới app đang chạy.
+- Mỗi màn hình có một dock, đúng độ phóng của màn hình đó; chuyển động chạy theo tần số quét (120, 144 Hz...).
 - App ghim lần đầu lấy theo taskbar. Kéo để sắp xếp, kéo hẳn ra ngoài để bỏ ghim, thả file lên app để mở bằng app đó.
 - Chuột phải vào app: chọn cửa sổ, mở cửa sổ mới, giữ trong dock, **Đổi icon...** bằng ảnh của bạn (png, ico, jpg), thoát.
 - Bên phải là Tìm kiếm, Lịch (hiện ngày hôm nay), Đồng hồ (giờ thật), Ghi chú, Nhạc (hiện bìa bài đang phát), Điều khiển và Thùng rác.
@@ -17,7 +19,6 @@ PixelPerch: chúng được vẽ từ phông icon của Windows và icon của c
 
 Dock ẩn taskbar Windows và cho cửa sổ phóng to dùng cả phần màn hình của nó, nhưng không đổi thiết lập nào được Windows lưu lại.
 Taskbar trở về như cũ khi tắt dock, thoát, gỡ app, hoặc khi app bị tắt đột ngột (nhờ một tiến trình canh).
-Hiện chỉ hỗ trợ màn hình chính.
 
 ## Các bảng
 
