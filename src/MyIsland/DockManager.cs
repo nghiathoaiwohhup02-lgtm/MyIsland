@@ -15,6 +15,9 @@ public sealed class DockManager
     private DateTime _peekUntil;
     private bool _peeking;
     private bool _busy;
+    private bool _dirty = true;
+    private int _ticks;
+    private WindowWatcher? _watcher;
     private string? _update;
 
     public DockManager(PanelWindow panel)
@@ -40,12 +43,14 @@ public sealed class DockManager
         Taskbar.FreeSpace();
         CreateDocks();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        _watcher = new WindowWatcher(() => _dirty = true);
         _timer.Start();
     }
 
     public void Stop()
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _watcher?.Dispose();
         _timer.Stop();
         _rebuild.Stop();
         CloseDocks();
@@ -113,8 +118,16 @@ public sealed class DockManager
                 return;
             }
             _peeking = false;
+            _dirty = true;
         }
 
+        // Windows báo khi có cửa sổ mở, đóng, phóng to; không có gì mới thì chỉ xem lại sau vài giây cho chắc.
+        if (!_dirty && !_watcher!.ForegroundStateChanged() && ++_ticks % 10 != 0)
+        {
+            _docks.ForEach(d => d.Tick());
+            return;
+        }
+        _dirty = false;
         _busy = true;
         try
         {

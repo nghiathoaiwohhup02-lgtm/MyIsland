@@ -61,13 +61,18 @@ public static class TileArt
     public static ImageSource Glyph(string glyph, string top, string bottom) => Render(dc =>
     {
         DrawTile(dc, Gradient(top, bottom));
-        DrawCentered(dc, glyph, Glyphs, Size * 0.46, Brushes.White, Tile.Top + Tile.Height / 2);
+        // Ký hiệu như một miếng kính nổi: bóng mờ bên dưới, mặt trắng hơi trong.
+        double middle = Tile.Top + Tile.Height / 2;
+        DrawCentered(dc, glyph, Glyphs, Size * 0.48, new SolidColorBrush(Color.FromArgb(45, 0, 0, 0)), middle + 3);
+        DrawCentered(dc, glyph, Glyphs, Size * 0.48, new LinearGradientBrush(Colors.White, Color.FromArgb(215, 255, 255, 255), 90), middle);
+        DrawGlassEdge(dc);
     });
 
     /// <summary>Ảnh phủ kín ô, dùng cho bìa album.</summary>
     public static ImageSource Cover(ImageSource cover) => Render(dc =>
     {
         DrawTile(dc, new ImageBrush(cover) { Stretch = Stretch.UniformToFill });
+        DrawGlassEdge(dc);
     });
 
     public static ImageSource Calendar(DateTime day) => Render(dc =>
@@ -79,6 +84,7 @@ public static class TileArt
         DrawCentered(dc, day.Day.ToString(CultureInfo.InvariantCulture),
             new Typeface(TextFont, FontStyles.Normal, FontWeights.Light, FontStretches.Normal),
             Size * 0.46, new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1E)), Tile.Top + Tile.Height * 0.6);
+        DrawGlassEdge(dc);
     });
 
     public static ImageSource Clock(DateTime time) => Render(dc =>
@@ -95,6 +101,7 @@ public static class TileArt
         dc.DrawLine(Pen("#1C1C1E", 7), center, At(time.Hour % 12 * 30 + time.Minute * 0.5, radius * 0.5));
         dc.DrawLine(Pen("#1C1C1E", 5), center, At(time.Minute * 6, radius * 0.76));
         dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xFF, 0x95, 0x00)), null, center, 5, 5);
+        DrawGlassEdge(dc);
 
         Point At(double degrees, double length) => new(
             center.X + Math.Sin(degrees * Math.PI / 180) * length, center.Y - Math.Cos(degrees * Math.PI / 180) * length);
@@ -105,6 +112,7 @@ public static class TileArt
         DrawTile(dc, onLight ? Gradient("#FFFFFF", "#D9D9E0") : Gradient("#73FFFFFF", "#40FFFFFF"));
         Brush ink = onLight ? new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x74)) : Brushes.White;
         DrawCentered(dc, "\uE74D", Glyphs, Size * 0.46, ink, Tile.Top + Tile.Height / 2);
+        DrawGlassEdge(dc);
     });
 
     /// <summary>Lưới ô nhỏ nhiều màu, cho nút mở menu Start.</summary>
@@ -116,8 +124,9 @@ public static class TileArt
         for (int i = 0; i < colors.Length; i++)
         {
             var spot = new Rect(start + i % 3 * (cell + gap), start + i / 3 * (cell + gap), cell, cell);
-            dc.DrawRoundedRectangle(new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])), null, spot, 7, 7);
+            dc.DrawRoundedRectangle(new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])), null, spot, 8, 8);
         }
+        DrawGlassEdge(dc);
     });
 
     /// <summary>Icon có chấm đỏ báo số ở góc.</summary>
@@ -199,12 +208,14 @@ public static class TileArt
                 over.Inflate(2, 2); // Che mép bo góc sẵn có của icon.
                 dc.DrawImage(cropped, over);
                 dc.Pop();
+                DrawGlassEdge(dc);
                 return;
             }
             DrawTile(dc, Gradient("#FFFFFF", "#E9E9EE"));
             double scale = Tile.Width * 0.72 / Math.Max(shape.Width, shape.Height);
             double w = shape.Width * scale, h = shape.Height * scale;
             dc.DrawImage(cropped, new Rect((Size - w) / 2, (Size - h) / 2, w, h));
+            DrawGlassEdge(dc);
         });
     }
 
@@ -227,7 +238,26 @@ public static class TileArt
             dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(16, 0, 0, 0)), i * 2.5), Shape);
             dc.Pop();
         }
-        dc.DrawGeometry(fill, new Pen(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), 1.5), Shape);
+        dc.DrawGeometry(fill, null, Shape);
+    }
+
+    // Lớp kính trên mặt icon: ánh sáng loang ở nửa trên và viền bắt sáng ở hai góc đối nhau.
+    private static void DrawGlassEdge(DrawingContext dc)
+    {
+        dc.PushClip(Shape);
+        var shine = new LinearGradientBrush(Color.FromArgb(70, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90);
+        dc.DrawRectangle(shine, null, new Rect(Tile.Left, Tile.Top, Tile.Width, Tile.Height * 0.45));
+        var rim = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0), EndPoint = new Point(1, 1),
+            GradientStops =
+            [
+                new GradientStop(Color.FromArgb(235, 255, 255, 255), 0.08), new GradientStop(Color.FromArgb(70, 255, 255, 255), 0.35),
+                new GradientStop(Color.FromArgb(30, 255, 255, 255), 0.6), new GradientStop(Color.FromArgb(150, 255, 255, 255), 0.95),
+            ],
+        };
+        dc.DrawGeometry(null, new Pen(rim, 5), Shape); // Nửa ngoài của nét bị cắt đi.
+        dc.Pop();
     }
 
     private static void DrawCentered(DrawingContext dc, string text, Typeface font, double size, Brush brush, double middle)
@@ -249,7 +279,7 @@ public static class TileArt
     // Đường cong siêu elip: cạnh gần thẳng, góc cong liên tục thay vì cung tròn.
     private static Geometry CreateShape(Rect r)
     {
-        const double power = 2 / 5.0;
+        const double power = 2 / 4.6;
         var points = new List<Point>();
         for (int degree = 0; degree < 360; degree += 2)
         {

@@ -13,10 +13,13 @@ namespace MyIsland;
 /// </summary>
 public sealed class GlassBackdrop
 {
-    private const int Shrink = 8;
+    private const int Shrink = 3;       // Ảnh nhỏ hơn 3 lần mỗi chiều; đủ nét vì đằng nào cũng làm mờ.
+    private const double EdgeBand = 20; // Bề dày mép kính có bẻ cong, và độ lệch lớn nhất (đơn vị WPF).
+    private const double EdgeBend = 15;
     private static readonly Brush Fallback = new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x32));
 
     private readonly Border _surface;
+    private readonly int _blur;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render);
     private readonly ImageBrush _brush = new() { Stretch = Stretch.Fill };
     private IntPtr _hwnd;
@@ -27,9 +30,11 @@ public sealed class GlassBackdrop
     private bool _fast;
     private bool _isLight;
 
-    public GlassBackdrop(Border surface)
+    /// <param name="blur">1-2 là kính trong thấy rõ phía sau; 4-5 là kính mờ cho chỗ có nhiều chữ.</param>
+    public GlassBackdrop(Border surface, int blur)
     {
         _surface = surface;
+        _blur = blur;
         _surface.Background = Fallback;
         RenderOptions.SetBitmapScalingMode(_brush, BitmapScalingMode.HighQuality);
         _timer.Tick += async (_, _) => await RefreshAsync();
@@ -90,7 +95,7 @@ public sealed class GlassBackdrop
 
     private async Task RefreshAsync()
     {
-        if (_busy || !_surface.IsVisible || !TryGetArea(out Int32Rect area)) return;
+        if (_busy || !_surface.IsVisible || !TryGetArea(out Int32Rect area, out double scale)) return;
         _busy = true;
         try
         {
@@ -101,7 +106,8 @@ public sealed class GlassBackdrop
             }
             // Đọc màn hình mất vài mili giây; làm ở luồng nền để chuyển động không bị khựng.
             byte[] last = _lastRaw;
-            Frame? frame = await Task.Run(() => Capture(area, last));
+            double radius = _surface.CornerRadius.TopLeft;
+            Frame? frame = await Task.Run(() => Capture(area, scale, radius, _blur, last));
             if (_visibleInCaptures) Native.SetExcludedFromCapture(_hwnd, false);
             Adapt(changed: frame is not null);
             if (frame is null) return;
@@ -121,14 +127,16 @@ public sealed class GlassBackdrop
         }
     }
 
-    private bool TryGetArea(out Int32Rect area)
+    private bool TryGetArea(out Int32Rect area, out double scale)
     {
         area = default;
+        scale = 1;
         if (PresentationSource.FromVisual(_surface) is not HwndSource) return false;
         Point topLeft = _surface.PointToScreen(new Point(0, 0));
         Point bottomRight = _surface.PointToScreen(new Point(_surface.ActualWidth, _surface.ActualHeight));
         int width = (int)(bottomRight.X - topLeft.X), height = (int)(bottomRight.Y - topLeft.Y);
         if (width <= 0 || height <= 0) return false;
+        scale = VisualTreeHelper.GetDpi(_surface).DpiScaleX;
         area = new Int32Rect((int)topLeft.X, (int)topLeft.Y, width, height);
         return true;
     }
@@ -136,17 +144,23 @@ public sealed class GlassBackdrop
     private sealed record Frame(byte[] Raw, BitmapSource Image, double Brightness);
 
     // Trả về null khi màn hình phía sau không đổi, khỏi phải vẽ lại.
-    private static Frame? Capture(Int32Rect area, byte[] last)
+    private static Frame? Capture(Int32Rect area, double scale, double radius, int blur, byte[] last)
     {
-        int width = Math.Max(4, area.Width / Shrink), height = Math.Max(4, area.Height / Shrink);
-        byte[] raw = new byte[width * height * 4];
-        if (!Native.CaptureScreen(area, width, height, raw) || raw.AsSpan().SequenceEqual(last)) return null;
+        // Độ phóng càng cao thì thu nhỏ càng nhiều, để việc tính toán không tăng theo.
+        double shrink = Shrink * scale;
+        int width = Math.Max(4, (int)(area.Width / shrink)), height = Math.Max(4, (int)(area.Height / shrink));
+        int margin = (int)Math.Ceiling(EdgeBend / Shrink) + 1, border = (int)Math.Round(margin * shrink);
+        int fullWidth = width + margin * 2, fullHeight = height + margin * 2;
+        var wider = new Int32Rect(area.X - border, area.Y - border, area.Width + border * 2, area.Height + border * 2);
+        byte[] raw = new byte[fullWidth * fullHeight * 4];
+        if (!Native.CaptureScreen(wider, fullWidth, fullHeight, raw) || raw.AsSpan().SequenceEqual(last)) return null;
 
         byte[] pixels = (byte[])raw.Clone();
-        Blur.Apply(pixels, width, height, 2);
-        Blur.Saturate(pixels, 1.35);
-        BitmapSource image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
+        Blur.Apply(pixels, fullWidth, fullHeight, blur);
+        Blur.Saturate(pixels, 1.4);
+        byte[] glass = LiquidGlass.Refract(pixels, margin, width, height, radius / Shrink, EdgeBand / Shrink, EdgeBend / Shrink);
+        BitmapSource image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, glass, width * 4);
         image.Freeze();
-        return new Frame(raw, image, Blur.Brightness(pixels));
+        return new Frame(raw, image, Blur.Brightness(glass));
     }
 }

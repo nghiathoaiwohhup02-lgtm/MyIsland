@@ -73,3 +73,38 @@ public class IconShapeTests
         Assert.True(Measure((_, _) => false).IsEmpty);
     }
 }
+
+public class LiquidGlassTests
+{
+    private const int Margin = 6, Width = 40, Height = 20;
+
+    // Dải sáng dọc: giá trị tăng dần theo chiều ngang.
+    private static byte[] Ramp()
+    {
+        int w = Width + Margin * 2, h = Height + Margin * 2;
+        byte[] pixels = new byte[w * h * 4];
+        for (int i = 0; i < w * h; i++)
+            for (int c = 0; c < 4; c++) pixels[i * 4 + c] = (byte)(i % w * 4);
+        return pixels;
+    }
+
+    private static int Red(byte[] image, int x, int y) => image[(y * Width + x) * 4 + 2];
+
+    [Fact]
+    public void TheMiddleIsClearAndTheEdgeBends()
+    {
+        byte[] glass = LiquidGlass.Refract(Ramp(), Margin, Width, Height, radius: 6, band: 6, strength: 5);
+        Assert.Equal(Width * Height * 4, glass.Length);
+        Assert.Equal((20 + Margin) * 4, Red(glass, 20, 10));          // Giữa kính: đúng điểm phía sau.
+        Assert.True(Red(glass, 0, 10) < Margin * 4 - 8);              // Mép trái: lấy hình từ ngoài mép.
+        Assert.True(Red(glass, Width - 1, 10) > (Width - 1 + Margin) * 4 + 8);
+    }
+
+    [Fact]
+    public void AFlatBackgroundStaysFlat()
+    {
+        byte[] flat = Enumerable.Repeat((byte)90, (Width + Margin * 2) * (Height + Margin * 2) * 4).ToArray();
+        byte[] glass = LiquidGlass.Refract(flat, Margin, Width, Height, 6, 6, 5);
+        Assert.All(glass.Where((_, i) => i % 4 != 3), p => Assert.Equal(90, p));
+    }
+}

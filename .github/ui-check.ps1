@@ -104,10 +104,16 @@ Write-Host "Screen $($screen.Width)x$($screen.Height), OS $([Environment]::OSVer
 # Hình nền sặc sỡ để nhìn rõ kính có mờ hay không.
 $bmp = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
 $g = [System.Drawing.Graphics]::FromImage($bmp)
-$colors = 'OrangeRed','Gold','SeaGreen','DodgerBlue','MediumPurple','White'
-for ($i = 0; $i * 60 -lt $screen.Width; $i++) {
-  $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromName($colors[$i % 6]))), $i * 60, 0, 60, $screen.Height)
+$g.SmoothingMode = 'AntiAlias'
+$full = New-Object System.Drawing.Rectangle 0, 0, $screen.Width, $screen.Height
+$g.FillRectangle((New-Object System.Drawing.Drawing2D.LinearGradientBrush $full, ([System.Drawing.Color]::FromArgb(24, 32, 92)), ([System.Drawing.Color]::FromArgb(226, 72, 96)), 25), $full)
+$random = New-Object System.Random 7
+for ($i = 0; $i -lt 26; $i++) {
+  $c = [System.Drawing.Color]::FromArgb(110, $random.Next(256), $random.Next(256), $random.Next(256)); $d = $random.Next(60, 260)
+  $g.FillEllipse((New-Object System.Drawing.SolidBrush $c), $random.Next($screen.Width) - 60, $random.Next($screen.Height) - 60, $d, $d)
 }
+$pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(170, 255, 255, 255)), 4
+for ($i = -20; $i -lt 40; $i++) { $g.DrawLine($pen, $i * 48, $screen.Height, $i * 48 + 260, 0) }
 $bmp.Save("$dir\wall.bmp", [System.Drawing.Imaging.ImageFormat]::Bmp); $g.Dispose(); $bmp.Dispose()
 [U]::SystemParametersInfo(20, 0, "$dir\wall.bmp", 3) | Out-Null
 (New-Object -ComObject Shell.Application).MinimizeAll()

@@ -52,7 +52,7 @@ Invoke-WebRequest 'https://github.com/VirtualDrivers/Virtual-Display-Driver/rele
 if ((Get-FileHash "$dir\vdd.zip").Hash -ne 'a701f2272e9fcf382849b24f913c6dd07597b3b1116525f2e90182f019609154') { throw 'Driver không khớp mã băm' }
 Expand-Archive "$dir\vdd.zip" "$dir\x" -Force
 Get-ChildItem "$dir\x" -Recurse -Include *.inf, *.xml, *.dll, *.cat, devcon.exe, nefcon*.exe | ForEach-Object { Write-Host "INFO file $($_.FullName.Substring($dir.Length))" }
-$inf = Get-ChildItem "$dir\x" -Recurse -Filter *.inf | Where-Object { $_.FullName -notmatch 'ARM' -and (Select-String -Path $_.FullName -Pattern 'Root\\\w+' -Quiet) } | Select-Object -First 1
+$inf = Get-ChildItem "$dir\x" -Recurse -Filter MttVDD.inf | Where-Object FullName -notmatch 'ARM' | Select-Object -First 1
 if (-not $inf) { Write-Host 'INFO SKIP: không có driver trong gói'; exit 0 }
 $id = (Select-String -Path $inf.FullName -Pattern 'Root\\\w+').Matches[0].Value
 $xml = Get-ChildItem "$dir\x" -Recurse -Filter vdd_settings.xml | Select-Object -First 1

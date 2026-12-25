@@ -11,20 +11,19 @@
             <TranslateTransform x:Name="Slide" />
         </Grid.RenderTransform>
         <Grid x:Name="Bar" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6">
-            <Border x:Name="Glass" CornerRadius="20" />
-            <Border x:Name="Shade" CornerRadius="20" Background="#1A000000" />
-            <Border x:Name="Edge" CornerRadius="20" BorderThickness="1" BorderBrush="#59FFFFFF">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#40FFFFFF" Offset="0" />
-                        <GradientStop Color="#24FFFFFF" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
+            <!-- Bóng đổ vẽ bằng vài lớp viền mờ, nhẹ hơn nhiều so với hiệu ứng bóng của WPF. -->
+            <Border CornerRadius="30" Margin="-4,-2,-4,-6" Background="#0A000000" />
+            <Border CornerRadius="28" Margin="-2,-1,-2,-4" Background="#12000000" />
+            <Border CornerRadius="27" Margin="-1,0,-1,-2" Background="#1A000000" />
+            <Border x:Name="Glass" CornerRadius="26" />
+            <Border x:Name="Shade" CornerRadius="26" Background="#12000000" />
+            <Border CornerRadius="26" Background="{StaticResource GlassShine}" />
+            <Border CornerRadius="25" Margin="1" BorderThickness="1" BorderBrush="#1FFFFFFF" />
+            <Border x:Name="Edge" CornerRadius="26" BorderThickness="1.2" BorderBrush="{StaticResource GlassEdge}" />
         </Grid>
         <local:DockStrip x:Name="Strip" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,7" />
         <Canvas IsHitTestVisible="False">
-            <Border x:Name="Bubble" Background="#E6262629" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="8"
+            <Border x:Name="Bubble" Background="#E6262629" BorderBrush="#4DFFFFFF" BorderThickness="1" CornerRadius="13"
                     Padding="11,5" Opacity="0">
                 <TextBlock x:Name="BubbleText" FontSize="13" MaxWidth="320" TextTrimming="CharacterEllipsis"
                            Foreground="{StaticResource PrimaryText}" />

@@ -47,7 +47,10 @@ public partial class PanelWindow : Window
             (CalendarTab, Calendar), (ClipboardTab, Clips), (ControlsTab, Controls), (WidgetsTab, Widgets),
         ];
 
-        _glass = new GlassBackdrop(Glass) { VisibleInCaptures = _settings.VisibleInCaptures };
+        _glass = new GlassBackdrop(Glass, blur: 5) { VisibleInCaptures = _settings.VisibleInCaptures };
+        // Nền sáng thì phủ tối thêm để chữ trắng vẫn đọc rõ.
+        _glass.LightChanged += light => Shade.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(light ? 1 : 0, TimeSpan.FromMilliseconds(200)));
         _media = new MediaService(Dispatcher);
         _media.Changed += info =>
         {

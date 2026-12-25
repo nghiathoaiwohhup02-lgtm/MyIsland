@@ -10,13 +10,24 @@
         <SolidColorBrush x:Key="SelectedFill" Color="#3DFFFFFF" />
         <!-- Lớp phủ tối trên ảnh nền đã làm mờ, sáng nhẹ ở mép trên cho giống kính. -->
         <LinearGradientBrush x:Key="GlassTint" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#8C24242C" Offset="0" />
-            <GradientStop Color="#A6141418" Offset="0.3" />
-            <GradientStop Color="#B8101014" Offset="1" />
+            <GradientStop Color="#66202028" Offset="0" />
+            <GradientStop Color="#80141418" Offset="0.3" />
+            <GradientStop Color="#8C101014" Offset="1" />
         </LinearGradientBrush>
-        <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#73FFFFFF" Offset="0" />
-            <GradientStop Color="#26FFFFFF" Offset="1" />
+        <!-- Viền kính bắt sáng: rực ở góc trên trái, tắt dần, sáng lại ở góc dưới phải. -->
+        <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#E6FFFFFF" Offset="0" />
+            <GradientStop Color="#59FFFFFF" Offset="0.22" />
+            <GradientStop Color="#26FFFFFF" Offset="0.5" />
+            <GradientStop Color="#40FFFFFF" Offset="0.8" />
+            <GradientStop Color="#A6FFFFFF" Offset="1" />
+        </LinearGradientBrush>
+        <!-- Ánh sáng hắt nhẹ vào trong mép trên của tấm kính. -->
+        <LinearGradientBrush x:Key="GlassShine" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#4DFFFFFF" Offset="0" />
+            <GradientStop Color="#0DFFFFFF" Offset="0.25" />
+            <GradientStop Color="#00FFFFFF" Offset="0.75" />
+            <GradientStop Color="#1FFFFFFF" Offset="1" />
         </LinearGradientBrush>
         <!-- Phông icon có sẵn: Windows 11 dùng Fluent, Windows 10 dùng MDL2. -->
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -27,8 +38,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="#F2202026" BorderBrush="{StaticResource GlassEdge}" BorderThickness="1"
-                                CornerRadius="10" Padding="4" RenderTransformOrigin="0.5,1">
+                        <Border Background="#EB26262C" BorderBrush="{StaticResource GlassEdge}" BorderThickness="1"
+                                CornerRadius="16" Padding="4" RenderTransformOrigin="0.5,1">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="Pop" />
                             </Border.RenderTransform>
@@ -53,7 +64,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Fill" Background="Transparent" CornerRadius="6" Padding="12,6">
+                        <Border x:Name="Fill" Background="Transparent" CornerRadius="11" Padding="12,6">
                             <ContentPresenter ContentSource="Header" RecognizesAccessKey="False" MaxWidth="320" />
                         </Border>
                         <ControlTemplate.Triggers>

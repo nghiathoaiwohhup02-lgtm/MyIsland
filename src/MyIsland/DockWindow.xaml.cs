@@ -19,7 +19,7 @@ public partial class DockWindow : Window
 {
     private const double MaxIconSize = 50;
     private const double MaxScale = 1.6;
-    private const double Padding_ = 7;
+    private const double Padding_ = 9;
     private const double BottomGap = 6;
     private const double SlideDistance = 90;
     private const int EdgeTicks = 2;        // Chạm mép dưới bao lâu thì dock hiện (x 50 ms).
@@ -64,7 +64,7 @@ public partial class DockWindow : Window
         Screen = screen;
         _dock = items;
         _panel = panel;
-        _glass = new GlassBackdrop(Glass) { VisibleInCaptures = panel.VisibleInCaptures };
+        _glass = new GlassBackdrop(Glass, blur: 2) { VisibleInCaptures = panel.VisibleInCaptures };
 
         _start = Tool("Menu Start", TileArt.Launcher(), _ => Native.PressWindowsKey());
         _search = Tool("Tìm kiếm", TileArt.Glyph("\uE721", "#6CD0FF", "#2A7DF0"), t => _panel.Toggle(PanelTab.Search, AnchorOf(t)));
@@ -205,8 +205,8 @@ public partial class DockWindow : Window
     private void UseColorsFor(bool light)
     {
         _light = light;
-        Shade.Background = new SolidColorBrush(light ? Color.FromArgb(0x2E, 0x50, 0x50, 0x5C) : Color.FromArgb(0x1A, 0, 0, 0));
-        Edge.BorderBrush = new SolidColorBrush(light ? Color.FromArgb(0x38, 0, 0, 0) : Color.FromArgb(0x59, 255, 255, 255));
+        Shade.Background = new SolidColorBrush(light ? Color.FromArgb(0x24, 0x40, 0x40, 0x4C) : Color.FromArgb(0x12, 0, 0, 0));
+        Edge.BorderBrush = light ? new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0)) : (Brush)FindResource("GlassEdge");
         _trash.Icon = TileArt.Trash(light);
         foreach (UIElement child in Strip.Children) Colour(child);
     }
@@ -292,6 +292,14 @@ public partial class DockWindow : Window
         }
         if (!shouldShow) return;
 
+        _covered = cover == ScreenCover.Window;
+        UpdateTucked();
+        Tick();
+    }
+
+    /// <summary>Việc nhỏ cần làm đều đặn: đồng hồ, icon đang nảy, canh chuột ở mép dưới.</summary>
+    public void Tick()
+    {
         foreach (var (tile, since) in _launching.ToList())
         {
             if (tile.Item is not { IsRunning: true } && DateTime.UtcNow - since < LaunchBounce) continue;
@@ -299,10 +307,8 @@ public partial class DockWindow : Window
             tile.StopBounce();
         }
         UpdateClock();
-        _covered = cover == ScreenCover.Window;
         // Chỉ cần canh chuột ở mép dưới khi có cửa sổ đang che dock.
         _pointerTimer.IsEnabled = _covered || _called;
-        UpdateTucked();
     }
 
     // ---------------- Tự ẩn khi có cửa sổ phóng to

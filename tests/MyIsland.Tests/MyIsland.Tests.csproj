@@ -12,6 +12,7 @@
     <Compile Include="../../src/MyIsland/IconShape.cs" Link="App/IconShape.cs" />
     <Compile Include="../../src/MyIsland/Magnifier.cs" Link="App/Magnifier.cs" />
     <Compile Include="../../src/MyIsland/WorkArea.cs" Link="App/WorkArea.cs" />
+    <Compile Include="../../src/MyIsland/LiquidGlass.cs" Link="App/LiquidGlass.cs" />
     <Compile Include="../../src/MyIsland/Lyrics.cs" Link="App/Lyrics.cs" />
     <Compile Include="../../src/MyIsland/QuickDate.cs" Link="App/QuickDate.cs" />
     <Compile Include="../../src/MyIsland/ReleaseInfo.cs" Link="App/ReleaseInfo.cs" />

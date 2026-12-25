@@ -13,9 +13,11 @@
                 <TranslateTransform x:Name="Slide" Y="14" />
             </TransformGroup>
         </Grid.RenderTransform>
-        <Border x:Name="Glass" CornerRadius="22" />
-        <Border CornerRadius="22" Background="{StaticResource GlassTint}"
-                BorderBrush="{StaticResource GlassEdge}" BorderThickness="1" />
+        <Border x:Name="Glass" CornerRadius="30" />
+        <Border x:Name="Shade" CornerRadius="30" Background="#59101014" Opacity="0" />
+        <Border CornerRadius="30" Background="{StaticResource GlassTint}"
+                BorderBrush="{StaticResource GlassEdge}" BorderThickness="1.2" />
+        <Border CornerRadius="29" Margin="1" BorderThickness="1" BorderBrush="#1AFFFFFF" />
             <DockPanel Width="620" Height="302">
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
