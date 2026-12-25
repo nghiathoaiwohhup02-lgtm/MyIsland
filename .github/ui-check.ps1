@@ -53,7 +53,9 @@ function Pixel($x, $y) {
 }
 function Start-Island {
   $script:app = Start-Process $Exe -PassThru
-  Start-Sleep 2
+  Start-Sleep 4
+  [System.Windows.Forms.SendKeys]::SendWait('n') # Hỏi cài đặt: chọn Không
+  Start-Sleep 1
   for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; $script:hwnd = [U]::Find('MyIsland'); if ($hwnd -ne [IntPtr]::Zero) { break } }
   Start-Sleep 5
 }

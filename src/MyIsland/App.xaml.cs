@@ -1,37 +1,66 @@
 using System.Windows;
+using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 namespace MyIsland;
 
 public partial class App : Application
 {
+    private readonly Updater _updater = new();
+    private readonly DispatcherTimer _updateTimer = new();
     private Mutex? _singleInstance;
     private Forms.NotifyIcon? _tray;
     private IslandWindow? _island;
 
+    public static string Version =>
+        typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Ghi lại lỗi rồi để app dừng, không nuốt lỗi.
+        DispatcherUnhandledException += (_, args) => Storage.Log(args.Exception);
+
+        bool uninstall = e.Args.Contains("--uninstall");
+        bool deleteData = false;
+        if (uninstall && !e.Args.Contains("--quiet"))
+        {
+            if (Installer.ConfirmUninstall() is not { } answer)
+            {
+                Shutdown();
+                return;
+            }
+            deleteData = answer;
+        }
+        bool install = !uninstall && Installer.ShouldInstall(requested: e.Args.Contains("--install"));
 
         _singleInstance = new Mutex(false, @"Local\MyIsland.SingleInstance");
         if (!ReplaceRunningInstance(_singleInstance))
         {
             MessageBox.Show("Bản MyIsland đang chạy chưa thoát được. Hãy bấm chuột phải biểu tượng MyIsland ở khay hệ thống, "
-                + "chọn Thoát rồi mở lại.", "MyIsland", MessageBoxButton.OK, MessageBoxImage.Warning);
+                + "chọn Thoát rồi thử lại.", "MyIsland", MessageBoxButton.OK, MessageBoxImage.Warning);
             Shutdown();
             return;
         }
 
-        // Ghi lại lỗi rồi để app dừng, không nuốt lỗi.
-        DispatcherUnhandledException += (_, args) => Storage.Log(args.Exception);
+        if (uninstall)
+        {
+            Installer.Uninstall(deleteData);
+            Shutdown();
+            return;
+        }
+        if (install)
+        {
+            Installer.Install();
+            Shutdown();
+            return;
+        }
 
         _island = new IslandWindow();
         _island.Show();
         CreateTrayIcon();
+        if (Installer.IsRunningInstalled) StartUpdateChecks();
     }
-
-    public static string Version =>
-        typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
 
     // Mở bản mới thì bản đang chạy tự lưu và thoát, để người dùng không phải tắt tay.
     private static bool ReplaceRunningInstance(Mutex mutex)
@@ -40,12 +69,56 @@ public partial class App : Application
         {
             if (mutex.WaitOne(0)) return true;
             Native.CloseOtherIslands();
-            return mutex.WaitOne(TimeSpan.FromSeconds(10));
+            return mutex.WaitOne(TimeSpan.FromSeconds(15));
         }
         catch (AbandonedMutexException)
         {
             return true; // Bản cũ đã thoát mà không trả khóa; khóa giờ thuộc về bản này.
         }
+    }
+
+    private void StartUpdateChecks()
+    {
+        _updateTimer.Interval = _updater.FirstCheck;
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Stop();
+            UpdateResult result = await _updater.CheckAsync();
+            if (result != UpdateResult.Ready)
+            {
+                if (_updateTimer.Interval < Updater.Interval) Updater.CleanUp();
+                _updateTimer.Interval = Updater.Interval;
+            }
+            else if (_island!.IsInUse)
+            {
+                _updateTimer.Interval = TimeSpan.FromMinutes(1); // Đang dùng đảo thì chờ, kẻo đóng giữa chừng.
+            }
+            else
+            {
+                _updater.Apply();
+                return;
+            }
+            _updateTimer.Start();
+        };
+        _updateTimer.Start();
+    }
+
+    private async Task CheckForUpdateNowAsync()
+    {
+        if (!Installer.IsRunningInstalled)
+        {
+            _island?.ShowMessage("Cần cài app thì mới tự cập nhật được");
+            return;
+        }
+        _island?.ShowMessage("Đang tìm bản mới...");
+        UpdateResult result = await _updater.CheckAsync();
+        if (result == UpdateResult.Ready) _updater.Apply();
+        else _island?.ShowMessage(result switch
+        {
+            UpdateResult.UpToDate => $"Đang dùng bản mới nhất ({Version})",
+            UpdateResult.NoRelease => "Chưa có bản phát hành công khai",
+            _ => "Không kiểm tra được, hãy thử lại sau",
+        });
     }
 
     private void CreateTrayIcon()
@@ -60,6 +133,8 @@ public partial class App : Application
         };
         captures.CheckedChanged += (_, _) => _island!.VisibleInCaptures = captures.Checked;
         menu.Items.Add(captures);
+        menu.Items.Add("Kiểm tra bản mới", null, async (_, _) => await CheckForUpdateNowAsync());
+        if (Installer.IsRunningInstalled) menu.Items.Add("Gỡ cài đặt...", null, (_, _) => Uninstall());
         menu.Items.Add("Thoát", null, (_, _) => Shutdown());
 
         _tray = new Forms.NotifyIcon
@@ -70,6 +145,14 @@ public partial class App : Application
             Visible = true,
         };
         _tray.DoubleClick += (_, _) => _island?.ToggleUserHidden();
+    }
+
+    private void Uninstall()
+    {
+        if (Installer.ConfirmUninstall() is not { } deleteData) return;
+        _island!.SaveNotes();
+        Installer.Uninstall(deleteData);
+        Shutdown();
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)

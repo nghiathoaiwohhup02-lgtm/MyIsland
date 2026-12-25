@@ -20,7 +20,7 @@ public static class Storage
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    private static readonly string Folder = Path.Combine(
+    public static string Folder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyIsland");
 
     private static string NotesFile => Path.Combine(Folder, "notes.txt");

@@ -1,0 +1,59 @@
+# Thử trọn vòng đời trên Windows thật: cài, từ chối bản hỏng, tự cập nhật, gỡ.
+param([string]$Exe = 'publish/MyIsland.exe', [string]$NewExe = 'publish-new/MyIsland.exe')
+$ErrorActionPreference = 'Stop'
+$script:failed = 0
+function Check($name, $ok) { if ($ok) { Write-Host "PASS $name" } else { Write-Host "FAIL $name"; $script:failed++ } }
+function Wait-Until($seconds, [scriptblock]$test) {
+  for ($i = 0; $i -lt $seconds * 2; $i++) { if (& $test) { return $true }; Start-Sleep -Milliseconds 500 }; $false
+}
+$installed = "$env:LOCALAPPDATA\Programs\MyIsland\MyIsland.exe"
+$shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MyIsland.lnk"
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MyIsland'
+$data = "$env:APPDATA\MyIsland"
+function Version-Of($path) { (Get-Item $path).VersionInfo.FileVersion }
+function Running { @(Get-Process MyIsland -ErrorAction SilentlyContinue | Where-Object Path -eq $installed) }
+$newVersion = Version-Of $NewExe
+Write-Host "INFO $(Version-Of $Exe) -> $newVersion"
+
+Start-Process $Exe '--install'
+Check 'installs and starts the installed copy' (Wait-Until 40 { (Running).Count -eq 1 })
+Check 'start menu shortcut' (Test-Path $shortcut)
+Check 'listed in Windows settings' ((Get-ItemProperty $key).DisplayVersion -and (Get-ItemProperty $key).UninstallString -like "*$installed*")
+Start-Sleep 4; Running | Stop-Process; Start-Sleep 1
+
+New-Item -ItemType Directory -Force feed, $data | Out-Null
+Set-Content "$data\notes.txt" 'giữ tôi lại' -Encoding utf8
+Copy-Item $NewExe feed/MyIsland.exe
+function Publish-Feed($hash) {
+  @{ tag_name = "v$newVersion"; assets = @(@{ name = 'MyIsland.exe'; browser_download_url = 'http://127.0.0.1:8099/MyIsland.exe'; digest = "sha256:$hash" }) } |
+    ConvertTo-Json -Depth 5 | Set-Content feed/latest.json -Encoding utf8
+}
+$server = Start-Process python '-m','http.server','8099','--bind','127.0.0.1','--directory','feed' -PassThru -WindowStyle Hidden
+Start-Sleep 2
+$env:MYISLAND_TEST_UPDATE_URL = 'http://127.0.0.1:8099/latest.json'
+
+$before = Version-Of $installed
+Publish-Feed ('0' * 64)
+Start-Process $installed; Start-Sleep 12
+Check 'rejects a download with a wrong hash' ((Version-Of $installed) -eq $before -and (Running).Count -eq 1)
+Running | Stop-Process; Start-Sleep 1
+
+Publish-Feed (Get-FileHash $NewExe -Algorithm SHA256).Hash.ToLower()
+Start-Process $installed
+Check 'updates itself' (Wait-Until 60 { (Version-Of $installed) -eq $newVersion -and (Running).Count -eq 1 })
+Start-Sleep 5
+Check 'updated version is listed' ($newVersion -like "$((Get-ItemProperty $key).DisplayVersion)*")
+Check 'exactly one copy runs after updating' (@(Get-Process MyIsland).Count -eq 1)
+Check 'notes survive the update' ((Get-Content "$data\notes.txt" -Encoding utf8) -eq 'giữ tôi lại')
+Check 'update files are cleaned up' (Wait-Until 15 { -not (Test-Path "$env:LOCALAPPDATA\MyIsland\updates\*.exe") })
+
+cmd /c (Get-ItemProperty $key).QuietUninstallString
+Check 'uninstall removes the program' (Wait-Until 40 { -not (Test-Path (Split-Path $installed)) })
+Check 'uninstall stops the app' (-not (Get-Process MyIsland -ErrorAction SilentlyContinue))
+Check 'uninstall removes shortcut and entry' (-not (Test-Path $shortcut) -and -not (Test-Path $key))
+Check 'uninstall leaves no cache' (-not (Test-Path "$env:TEMP\.net\MyIsland") -and -not (Test-Path "$env:LOCALAPPDATA\MyIsland"))
+Check 'quiet uninstall keeps notes' (Test-Path "$data\notes.txt")
+
+Stop-Process -Id $server.Id
+if (Test-Path "$data\log.txt") { Get-Content "$data\log.txt" -Encoding utf8 | Select-Object -First 30 | ForEach-Object { Write-Host "INFO $_" } }
+if ($script:failed) { throw "$($script:failed) check(s) failed" }

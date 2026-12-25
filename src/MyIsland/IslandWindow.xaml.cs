@@ -77,7 +77,15 @@ public partial class IslandWindow : Window
         }
     }
 
+    /// <summary>Đang mở hoặc đang hẹn giờ, không nên khởi động lại app lúc này.</summary>
+    public bool IsInUse => _isExpanded || Widgets.Remaining is not null;
+
     public void SaveNotes() => Notes.Save();
+
+    public void ShowMessage(string text)
+    {
+        if (!_isExpanded) ShowPopup("\uE946", text);
+    }
 
     public void ToggleUserHidden()
     {

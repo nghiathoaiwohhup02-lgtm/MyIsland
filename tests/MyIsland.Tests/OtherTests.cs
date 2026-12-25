@@ -106,3 +106,37 @@ public class TaskItemTests
         Assert.Equal("", new TaskItem().DueText);
     }
 }
+
+public class ReleaseInfoTests
+{
+    private static readonly string Digest = "sha256:" + new string('A', 64);
+
+    private static ReleaseInfo Release(string tag, string? digest, string name = "MyIsland.exe") =>
+        System.Text.Json.JsonSerializer.Deserialize<ReleaseInfo>(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            tag_name = tag,
+            assets = new[] { new { name, browser_download_url = "https://example.com/a", digest } },
+        }))!;
+
+    [Fact]
+    public void FindsANewerRelease()
+    {
+        var update = Release("v0.4.0", Digest).FindUpdate(new Version(0, 3, 9, 0));
+        Assert.Equal(new Version(0, 4, 0), update?.Version);
+        Assert.Equal(new string('a', 64), update?.Asset.Sha256);
+    }
+
+    [Theory]
+    [InlineData("v0.3.0")]
+    [InlineData("v0.2.9")]
+    [InlineData("ban-thu")]
+    public void IgnoresOtherTags(string tag) => Assert.Null(Release(tag, Digest).FindUpdate(new Version(0, 3, 0, 0)));
+
+    [Fact]
+    public void IgnoresFilesThatCannotBeVerified()
+    {
+        Assert.Null(Release("v9.0.0", null).FindUpdate(new Version(0, 3, 0)));
+        Assert.Null(Release("v9.0.0", "sha256:ngan").FindUpdate(new Version(0, 3, 0)));
+        Assert.Null(Release("v9.0.0", Digest, "khac.exe").FindUpdate(new Version(0, 3, 0)));
+    }
+}
