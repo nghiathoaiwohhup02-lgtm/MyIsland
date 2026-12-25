@@ -127,7 +127,7 @@ Try-Check 'the dock takes the right share of each screen' {
   $ok = $true
   foreach ($s in $first, $second) {
     Call-Dock $s; [S]::Move([int]($s.Bounds.Left + 10), $s.Bounds.Bottom - 1); Start-Sleep -Milliseconds 700
-    $size = (Tile (Dock-On $s) 'Menu Start').Current.BoundingRectangle.Width; $scale = [S]::GetDpiForWindow((Dock-On $s)) / 96
+    $box = (Tile (Dock-On $s) 'Menu Start').Current.BoundingRectangle; $size = $box.Width; Write-Host "INFO icon box $($box.X), $($box.Y), $($box.Width) x $($box.Height)"; $scale = [S]::GetDpiForWindow((Dock-On $s)) / 96
     $want = 50 * 0.86 * $scale * [Math]::Min(1.15, [Math]::Max(0.6, $s.Bounds.Width / $scale / 1920))
     Write-Host "INFO icons $size px on $($s.Bounds.Width) x $($s.Bounds.Height) at $($scale * 100)%, wanted $([Math]::Round($want, 1))"; $ok = $ok -and [Math]::Abs($size - $want) -lt 1.5
   }

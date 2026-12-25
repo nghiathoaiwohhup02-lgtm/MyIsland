@@ -143,6 +143,8 @@ public partial class DockWindow : Window
     {
         base.OnDpiChanged(oldDpi, newDpi);
         Dispatcher.InvokeAsync(Place); // WPF vừa tự đổi cỡ cửa sổ theo màn hình mới.
+        // Người dùng vừa đổi Scale trong Windows: tính lại cỡ dock.
+        if (Math.Abs(newDpi.DpiScaleX - Screen.Scale) > 0.01) _manager.RebuildSoon();
     }
 
     // Cửa sổ chỉ rộng vừa đủ cho dock lúc nở hết cỡ, để mỗi khung hình phải vẽ ít hơn.
@@ -158,11 +160,9 @@ public partial class DockWindow : Window
 
     // ---------------- Các icon
 
-    private int IconPixels => (int)Math.Ceiling(MaxIconSize * MaxScale * _zoom * Screen.Scale);
-
     private DockTile Tool(string label, ImageSource icon, Action<DockTile> clicked)
     {
-        var tile = new DockTile(label, icon, IconPixels);
+        var tile = new DockTile(label, icon);
         tile.Click += (_, _) => clicked(tile);
         return tile;
     }
@@ -227,8 +227,13 @@ public partial class DockWindow : Window
     {
         int tiles = Strip.Children.OfType<DockTile>().Count();
         if (tiles == 0) return;
-        double room = Screen.Bounds.Width / Screen.Scale / _zoom - 60 - (Strip.Children.Count - tiles) * DockStrip.SeparatorWidth - MaxIconSize * 2;
-        Strip.IconSize = Math.Clamp(Math.Floor(room / tiles), 24, MaxIconSize);
+        // Mọi bề rộng đều tròn điểm ảnh thật, để icon đứng yên hiện đúng từng điểm và sắc nét.
+        double pixel = _zoom * Screen.Scale;
+        Strip.SeparatorWidth = Math.Round(15 * pixel) / pixel;
+        double room = Screen.Bounds.Width / pixel - 60 - (Strip.Children.Count - tiles) * Strip.SeparatorWidth - MaxIconSize * 2;
+        int pixels = (int)Math.Round(Math.Clamp(room / tiles, 24, MaxIconSize) * pixel - 0.01);
+        Strip.IconSize = pixels / pixel;
+        foreach (DockTile tile in Strip.Children.OfType<DockTile>()) tile.Pixels = pixels;
         Bar.Height = Strip.IconSize + DockTile.DotSpace + Padding_;
         Strip.InvalidateMeasure();
         Place();
@@ -237,7 +242,7 @@ public partial class DockWindow : Window
 
     private DockTile CreateAppTile(DockItem item)
     {
-        var tile = new DockTile(item.Name, item.Icon, IconPixels) { Item = item, IsRunning = item.IsRunning };
+        var tile = new DockTile(item.Name, item.Icon) { Item = item, IsRunning = item.IsRunning };
         tile.ItemChanged = (_, e) =>
         {
             if (e.PropertyName == nameof(DockItem.IsRunning)) tile.IsRunning = item.IsRunning;
@@ -330,6 +335,7 @@ public partial class DockWindow : Window
         slide.Completed += (_, _) =>
         {
             if (_tucked) Stage.Visibility = Visibility.Hidden;
+            else SnapToPixels();
         };
         Slide.BeginAnimation(TranslateTransform.YProperty, slide);
     }
@@ -387,7 +393,7 @@ public partial class DockWindow : Window
         {
             if (child is not DockTile tile)
             {
-                at += DockStrip.SeparatorWidth;
+                at += Strip.SeparatorWidth;
                 continue;
             }
             double target = Magnifier.Scale(at + Strip.IconSize / 2, pointer, Strip.IconSize * 2.6, MaxScale);
@@ -405,7 +411,21 @@ public partial class DockWindow : Window
         Bar.Width = Strip.CurrentWidth + Padding_ * 2;
         UpdateBubble();
         // Đứng yên thì ngừng vẽ hẳn; chuột di chuyển sẽ bật lại.
-        if (!moving) StopRendering();
+        if (moving) return;
+        StopRendering();
+        if (pointer is null) Dispatcher.InvokeAsync(SnapToPixels, DispatcherPriority.Loaded);
+    }
+
+    // Hàng icon được canh giữa nên có thể rơi vào giữa hai điểm ảnh; dời một phần điểm cho khớp.
+    private void SnapToPixels()
+    {
+        if (_rendering || _tucked || Slide.Y != 0 || PresentationSource.FromVisual(Strip) is null) return;
+        Point corner = Strip.PointToScreen(new Point(0, 0));
+        double pixel = _zoom * Screen.Scale;
+        // Chiều dọc tính từ đáy icon: chiều cao icon đã tròn điểm ảnh.
+        double bottom = Strip.PointToScreen(new Point(0, Strip.ActualHeight - DockTile.DotSpace)).Y;
+        Snap.X += (Math.Round(corner.X) - corner.X) / pixel;
+        Snap.Y += (Math.Round(bottom) - bottom) / pixel;
     }
 
     private void UpdateBubble()

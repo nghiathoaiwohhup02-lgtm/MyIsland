@@ -27,7 +27,7 @@ public sealed class DockManager
         _rebuild.Tick += (_, _) =>
         {
             _rebuild.Stop();
-            CreateDocks();
+            if (_timer.IsEnabled) CreateDocks();
         };
     }
 
@@ -82,7 +82,9 @@ public sealed class DockManager
     }
 
     // Windows báo vài lần liên tiếp khi cắm màn hình; chờ yên rồi mới dựng lại.
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => _rebuild.Dispatcher.InvokeAsync(() =>
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => RebuildSoon();
+
+    public void RebuildSoon() => _rebuild.Dispatcher.InvokeAsync(() =>
     {
         _rebuild.Stop();
         _rebuild.Start();

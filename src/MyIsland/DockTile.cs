@@ -19,13 +19,17 @@ public sealed class DockTile : Button
     };
     private readonly TranslateTransform _bounce = new();
     private readonly ScaleTransform _press = new();
-    private readonly int _pixels;
+    // Icon vẽ sẵn ở vài cỡ. Mỗi lúc dùng cỡ sát nhất, nên không bao giờ phải thu nhỏ nhiều và không bị răng cưa.
+    private static readonly double[] Levels = [1, 1.15, 1.35, 1.6];
+    private readonly ImageSource?[] _levels = new ImageSource?[Levels.Length];
+    private ImageSource? _icon;
+    private int _pixels;
+    private int _level = -1;
+    private double _scale = 0.05;
     private bool _pressed;
 
-    /// <param name="pixels">Cỡ lớn nhất icon sẽ hiện, theo pixel thật.</param>
-    public DockTile(string label, ImageSource? icon, int pixels)
+    public DockTile(string label, ImageSource? icon)
     {
-        _pixels = pixels;
         Focusable = false;
         AllowDrop = true;
         Template = PlainTemplate;
@@ -39,7 +43,43 @@ public sealed class DockTile : Button
     }
 
     /// <summary>Độ phóng to hiện tại; icon mới bắt đầu từ gần 0 rồi lớn dần.</summary>
-    public double Scale { get; set; } = 0.05;
+    public double Scale
+    {
+        get => _scale;
+        set
+        {
+            _scale = value;
+            UseLevel();
+        }
+    }
+
+    /// <summary>Cạnh của icon khi không phóng to, theo điểm ảnh thật.</summary>
+    public int Pixels
+    {
+        set
+        {
+            if (_pixels == value) return;
+            _pixels = value;
+            DrawLevels();
+        }
+    }
+
+    private void DrawLevels()
+    {
+        for (int i = 0; i < Levels.Length; i++)
+            _levels[i] = _icon is null || _pixels == 0 ? null : TileArt.Fit(_icon, (int)Math.Round(_pixels * Levels[i]));
+        _level = -1;
+        UseLevel();
+    }
+
+    private void UseLevel()
+    {
+        int level = Array.FindIndex(Levels, l => l >= _scale - 0.005);
+        if (level < 0) level = Levels.Length - 1;
+        if (level == _level) return;
+        _level = level;
+        _image.Source = _levels[level];
+    }
 
     public DockItem? Item { get; init; }
     public System.ComponentModel.PropertyChangedEventHandler? ItemChanged { get; set; }
@@ -52,7 +92,11 @@ public sealed class DockTile : Button
 
     public ImageSource? Icon
     {
-        set => _image.Source = value is null ? null : TileArt.Fit(value, _pixels);
+        set
+        {
+            _icon = value;
+            DrawLevels();
+        }
     }
 
     public bool IsRunning
@@ -118,7 +162,8 @@ public sealed class DockTile : Button
 /// <summary>Xếp icon thành hàng, đáy thẳng nhau, mỗi icon rộng theo độ phóng to của nó.</summary>
 public sealed class DockStrip : Panel
 {
-    public const double SeparatorWidth = 15;
+    /// <summary>Được làm tròn theo điểm ảnh của từng màn hình, để icon phía sau nó không lệch nửa điểm.</summary>
+    public double SeparatorWidth { get; set; } = 15;
     public double IconSize { get; set; } = 50;
 
     /// <summary>Bề rộng khi không icon nào phóng to.</summary>
