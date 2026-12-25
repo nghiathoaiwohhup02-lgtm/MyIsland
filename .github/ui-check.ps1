@@ -33,7 +33,13 @@ function Shot($name) {
   $w = [Math]::Min(760, $screen.Width); $h = 380
   $b = New-Object System.Drawing.Bitmap $w, $h
   $g = [System.Drawing.Graphics]::FromImage($b)
-  $g.CopyFromScreen($mid - [int]($w / 2), 0, 0, 0, $b.Size); $g.Dispose()
+  # Mỗi giây đảo ẩn khỏi ảnh chụp khoảng 50 ms để cập nhật nền; trúng lúc đó thì chụp lại.
+  for ($try = 0; $try -lt 5; $try++) {
+    $g.CopyFromScreen($mid - [int]($w / 2), 0, 0, 0, $b.Size)
+    if ($b.GetPixel([int]($w / 2) + 40, 14).ToArgb() -ne $script:before) { break }
+    Start-Sleep -Milliseconds 120
+  }
+  $g.Dispose()
   $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
   $p = New-Object System.Drawing.Imaging.EncoderParameters 1
   $p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]75)
@@ -80,11 +86,11 @@ $bmp.Save("$dir\wall.bmp", [System.Drawing.Imaging.ImageFormat]::Bmp); $g.Dispos
 [U]::Move(20, $screen.Height - 80); Start-Sleep 2
 
 # 1. Mặc định: đảo không lọt vào ảnh chụp màn hình
-$before = Pixel ($mid + 40) 22
+$script:before = Pixel ($mid + 40) 14
 Start-Island
 Check 'app is running' (-not $app.HasExited)
 Check 'window is visible' ([U]::IsWindowVisible($hwnd))
-Check 'hidden from screenshots by default' ((Pixel ($mid + 40) 22) -eq $before)
+Check 'hidden from screenshots by default' ((Pixel ($mid + 40) 14) -eq $before)
 $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $app.Refresh()
 Write-Host "INFO idle cpu $([Math]::Round(($app.TotalProcessorTime.TotalSeconds - $cpu) / 5 * 100, 1))% of one core, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB (private $([Math]::Round($app.PrivateMemorySize64 / 1MB)) MB)"
 Stop-Process -Id $app.Id; Start-Sleep 1
@@ -162,7 +168,7 @@ Try-Check 'drag and drop adds a shortcut' {
 Leave
 
 # Nhạc giả qua trình điều khiển media của Windows
-Set-Content "$dir\music.ps1" -Encoding utf8 @'
+Set-Content "$dir\music.ps1" -Encoding utf8BOM @'
 $null = [Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]
 $p = New-Object Windows.Media.Playback.MediaPlayer
 $p.CommandManager.IsEnabled = $false
