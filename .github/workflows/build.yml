@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/**'
       - '.github/workflows/build.yml'
+      - '.github/ui-check.ps1'
   workflow_dispatch:
 
 permissions:
@@ -35,18 +36,12 @@ jobs:
           -p:DebugType=none
           -o publish
 
-      - name: Open the app for 10 seconds
+      - name: Try the app on Windows
         shell: pwsh
-        run: |
-          $app = Start-Process publish/MyIsland.exe -PassThru
-          $exited = $app.WaitForExit(10000)
-          $log = Join-Path $env:APPDATA 'MyIsland/log.txt'
-          if (Test-Path $log) { Write-Host '--- log.txt'; Get-Content $log }
-          if ($exited) { throw "MyIsland stopped by itself, exit code $($app.ExitCode)" }
-          Write-Host 'MyIsland is still running after 10 seconds'
-          Stop-Process -Id $app.Id
+        run: ./.github/ui-check.ps1
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: MyIsland-win-x64
           path: publish/MyIsland.exe

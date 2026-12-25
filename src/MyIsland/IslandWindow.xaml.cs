@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -10,19 +11,20 @@ namespace MyIsland;
 public partial class IslandWindow : Window
 {
     private const double CompactWidth = 190;
-    private const double CompactHeight = 32;
+    private const double CompactHeight = 34;
     private const double ExpandedWidth = 480;
-    private const double ExpandedHeight = 206;
+    private const double ExpandedHeight = 210;
+    private const double MaxCornerRadius = 24;
     private static readonly TimeSpan CloseDelay = TimeSpan.FromMilliseconds(400);
 
     private readonly MediaService _media;
-    private readonly DispatcherTimer _openTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
-    private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     private IntPtr _hwnd;
     private IntPtr _previousWindow;
     private DateTime _lastInside;
+    private bool _wasInside;
     private bool _isExpanded;
     private bool _hiddenByUser;
     private bool _hiddenByFullscreen;
@@ -37,12 +39,7 @@ public partial class IslandWindow : Window
         Notes.TypingRequested += AcceptKeyboard;
         MusicTab.IsChecked = true;
 
-        _openTimer.Tick += (_, _) =>
-        {
-            _openTimer.Stop();
-            if (IsCursorOverIsland()) Expand();
-        };
-        _hoverTimer.Tick += (_, _) => CloseWhenCursorLeft();
+        _hoverTimer.Tick += (_, _) => TrackCursor();
         _statusTimer.Tick += (_, _) => UpdateStatus();
     }
 
@@ -60,12 +57,16 @@ public partial class IslandWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         Native.HideFromAltTab(_hwnd);
         Native.SetNoActivate(_hwnd, true);
+        // Nền WPF trong suốt để thấy lớp kính mờ do Windows vẽ bên dưới.
+        HwndSource.FromHwnd(_hwnd)!.CompositionTarget.BackgroundColor = Colors.Transparent;
+        Native.EnableGlass(_hwnd, Color.FromArgb(0x8C, 0x12, 0x12, 0x18));
 
         PlaceAtTopCenter();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         // Chưa ẩn/hiện ở đây: cửa sổ còn đang được tạo. Lần kiểm tra đầu là sau nửa giây.
         UpdateClock();
         _statusTimer.Start();
+        _hoverTimer.Start();
         await _media.StartAsync();
     }
 
@@ -146,12 +147,21 @@ public partial class IslandWindow : Window
     private static Visibility VisibleWhen(bool? value) =>
         value == true ? Visibility.Visible : Visibility.Collapsed;
 
-    private void OnIslandMouseEnter(object sender, MouseEventArgs e)
+    // Cửa sổ có kích thước cố định; chỉ phần hiện ra (và nhận chuột) co giãn theo đảo.
+    private void OnIslandSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!_isExpanded) _openTimer.Start();
+        double radius = Math.Min(Island.ActualHeight / 2, MaxCornerRadius);
+        Island.CornerRadius = new CornerRadius(radius);
+        if (_hwnd == IntPtr.Zero) return;
+
+        Matrix toDevice = PresentationSource.FromVisual(this)!.CompositionTarget.TransformToDevice;
+        Point topLeft = Island.TranslatePoint(new Point(0, 0), this);
+        Rect bounds = new(topLeft, new Size(Island.ActualWidth, Island.ActualHeight));
+        bounds.Transform(toDevice);
+        Native.SetRoundedRegion(_hwnd, bounds, radius * toDevice.M11);
     }
 
-    // Khi đang kéo file, Windows không gửi MouseEnter nên phải mở đảo từ sự kiện kéo.
+    // Đang kéo file thì TrackCursor không mở đảo, nên mở từ sự kiện kéo.
     private void OnIslandDragOver(object sender, DragEventArgs e)
     {
         e.Handled = true;
@@ -179,14 +189,12 @@ public partial class IslandWindow : Window
         Compact.Visibility = Visibility.Collapsed;
         Expanded.Visibility = Visibility.Visible;
         AnimateTo(ExpandedWidth, ExpandedHeight);
-        _hoverTimer.Start();
     }
 
     private void Collapse()
     {
         if (!_isExpanded) return;
         _isExpanded = false;
-        _hoverTimer.Stop();
         Notes.Save();
         ReturnKeyboard();
         Expanded.Visibility = Visibility.Collapsed;
@@ -202,8 +210,18 @@ public partial class IslandWindow : Window
         Island.BeginAnimation(HeightProperty, new DoubleAnimation(height, duration) { EasingFunction = easing });
     }
 
-    private void CloseWhenCursorLeft()
+    private void TrackCursor()
     {
+        if (!_isExpanded)
+        {
+            // Phải ở trong đảo hai nhịp liền, để lướt chuột ngang qua không làm đảo bung ra.
+            bool inside = IsCursorOverIsland() && !Native.IsLeftButtonDown();
+            if (inside && _wasInside) Expand();
+            _wasInside = inside;
+            return;
+        }
+        _wasInside = false;
+
         // Đang gõ ghi chú thì giữ đảo mở dù chuột đã rời đi.
         bool typing = IsActive && Notes.IsTyping;
         if (typing || IsCursorOverIsland())
@@ -218,7 +236,8 @@ public partial class IslandWindow : Window
     {
         if (!IsVisible || Native.GetCursorPosition() is not { } cursor) return false;
         Point p = Island.PointFromScreen(cursor);
-        return p.X >= 0 && p.Y >= 0 && p.X <= Island.ActualWidth && p.Y <= Island.ActualHeight;
+        // Tính cả khe hở phía trên, để đẩy chuột chạm mép màn hình vẫn mở được đảo.
+        return p.X >= 0 && p.Y >= -Island.Margin.Top - 1 && p.X <= Island.ActualWidth && p.Y <= Island.ActualHeight;
     }
 
     private void AcceptKeyboard()

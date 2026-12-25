@@ -3,7 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <SolidColorBrush x:Key="IslandBackground" Color="#FF111114" />
+        <!-- Lớp phủ mỏng trên kính mờ: sáng ở mép trên, tối dần xuống dưới. -->
+        <LinearGradientBrush x:Key="GlassSheen" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#24FFFFFF" Offset="0" />
+            <GradientStop Color="#08FFFFFF" Offset="0.35" />
+            <GradientStop Color="#14000000" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#66FFFFFF" Offset="0" />
+            <GradientStop Color="#1FFFFFFF" Offset="1" />
+        </LinearGradientBrush>
         <SolidColorBrush x:Key="PrimaryText" Color="#FFF2F2F5" />
         <SolidColorBrush x:Key="SecondaryText" Color="#FFA0A0AA" />
         <SolidColorBrush x:Key="HoverFill" Color="#26FFFFFF" />
