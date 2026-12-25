@@ -6,7 +6,7 @@
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
-    <Grid x:Name="Root" AllowDrop="True" Opacity="0" RenderTransformOrigin="0.5,1" DragOver="OnDragOver" Drop="OnDrop">
+    <Grid x:Name="Root" Opacity="0" RenderTransformOrigin="0.5,1">
         <Grid.RenderTransform>
             <TransformGroup>
                 <ScaleTransform x:Name="Grow" ScaleX="0.96" ScaleY="0.96" />
@@ -16,18 +16,13 @@
         <Border x:Name="Glass" CornerRadius="30" />
         <Border x:Name="Shade" CornerRadius="30" Background="#59101014" Opacity="0" />
         <Border CornerRadius="30" Background="{StaticResource GlassTint}"
-                BorderBrush="{StaticResource GlassEdge}" BorderThickness="1.2" />
-        <Border CornerRadius="29" Margin="1" BorderThickness="1" BorderBrush="#1AFFFFFF" />
+                BorderBrush="{StaticResource GlassEdge}" BorderThickness="1" />
+        <Border CornerRadius="29" Margin="1" BorderThickness="1" BorderBrush="#0DFFFFFF" />
             <DockPanel Width="620" Height="302">
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <RadioButton x:Name="MusicTab" Style="{StaticResource TabButton}" Tag="&#xE8D6;" Content="Nhạc" Checked="OnTabChecked" />
-                        <RadioButton x:Name="SearchTab" Style="{StaticResource TabButton}" Tag="&#xE721;" Content="Tìm kiếm" Checked="OnTabChecked" />
-                        <RadioButton x:Name="LaunchTab" Style="{StaticResource TabButton}" Tag="&#xE8A7;" Content="Mở nhanh" Checked="OnTabChecked" />
-                        <RadioButton x:Name="NotesTab" Style="{StaticResource TabButton}" Tag="&#xE70B;" Content="Ghi chú" Checked="OnTabChecked" />
                         <RadioButton x:Name="TasksTab" Style="{StaticResource TabButton}" Tag="&#xE9D5;" Content="Việc" Checked="OnTabChecked" />
                         <RadioButton x:Name="CalendarTab" Style="{StaticResource TabButton}" Tag="&#xE787;" Content="Lịch" Checked="OnTabChecked" />
-                        <RadioButton x:Name="ClipboardTab" Style="{StaticResource TabButton}" Tag="&#xE77F;" Content="Clipboard" Checked="OnTabChecked" />
                         <RadioButton x:Name="ControlsTab" Style="{StaticResource TabButton}" Tag="&#xE9E9;" Content="Điều khiển" Checked="OnTabChecked" />
                         <RadioButton x:Name="WidgetsTab" Style="{StaticResource TabButton}" Tag="&#xE9CA;" Content="Tiện ích" Checked="OnTabChecked" />
                     </StackPanel>
@@ -36,13 +31,8 @@
                             Click="OnUpdateClick" />
                 </Grid>
                 <Grid Margin="0,0,0,2">
-                    <local:MusicView x:Name="Music" Visibility="Collapsed" />
-                    <local:SearchView x:Name="Search" Visibility="Collapsed" />
-                    <local:LaunchView x:Name="Launch" Visibility="Collapsed" />
-                    <local:NotesView x:Name="Notes" Visibility="Collapsed" />
                     <local:TasksView x:Name="Tasks" Visibility="Collapsed" />
                     <local:CalendarView x:Name="Calendar" Visibility="Collapsed" />
-                    <local:ClipboardView x:Name="Clips" Visibility="Collapsed" />
                     <local:ControlsView x:Name="Controls" Visibility="Collapsed" />
                     <local:WidgetsView x:Name="Widgets" Visibility="Collapsed" />
                 </Grid>

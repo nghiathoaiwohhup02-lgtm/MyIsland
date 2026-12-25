@@ -133,14 +133,14 @@ internal static class Native
         }
     }
 
-    /// <summary>Icon mà Explorer hiện cho file, thư mục hoặc liên kết web.</summary>
-    public static ImageSource? GetShellIcon(string path, bool isUrl)
+    /// <summary>Icon mà Explorer hiện cho file hoặc thư mục.</summary>
+    public static ImageSource? GetShellIcon(string path)
     {
         // Không chạm vào ổ mạng: ổ đang ngắt kết nối sẽ làm treo giao diện.
-        bool byTypeOnly = isUrl || path.StartsWith(@"\\", StringComparison.Ordinal);
+        bool byTypeOnly = path.StartsWith(@"\\", StringComparison.Ordinal);
         uint flags = SHGFI_ICON | (byTypeOnly ? SHGFI_USEFILEATTRIBUTES : 0);
         var info = new SHFILEINFO();
-        SHGetFileInfo(isUrl ? "link.url" : path, FILE_ATTRIBUTE_NORMAL, ref info,
+        SHGetFileInfo(path, FILE_ATTRIBUTE_NORMAL, ref info,
             (uint)Marshal.SizeOf<SHFILEINFO>(), flags);
         if (info.hIcon == IntPtr.Zero) return null;
         try
@@ -173,9 +173,6 @@ internal static class Native
             Marshal.ReleaseComObject(item);
         }
     }
-
-    /// <summary>Icon của ứng dụng trong thư mục ảo AppsFolder (kể cả app từ Store).</summary>
-    public static ImageSource? GetAppIcon(string appId) => GetIcon(@"shell:AppsFolder\" + appId, 32);
 
     /// <summary>Icon cỡ lớn của file hoặc ứng dụng.</summary>
     public static ImageSource? GetLargeIcon(string path) => GetIcon(path, 256);
@@ -342,11 +339,6 @@ internal static class Native
     [DllImport("gdi32.dll")]
     private static extern int GetDIBits(IntPtr dc, IntPtr bitmap, uint start, uint lines, byte[] bits,
         ref BITMAPINFOHEADER info, uint usage);
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
-    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hwnd, int id);
-    [DllImport("user32.dll", SetLastError = true)] public static extern bool AddClipboardFormatListener(IntPtr hwnd);
-    [DllImport("user32.dll")] public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

@@ -48,7 +48,7 @@ public static class TileArt
     /// <summary>null khi chưa lấy được icon của app.</summary>
     public static ImageSource? ForApp(AppIdentity app)
     {
-        if (LoadCustom(app) is { } custom) return FromImage(custom) ?? Unknown();
+        if (LoadCustom(app.Target) is { } custom) return FromImage(custom) ?? Unknown();
         string name = app.IsPackaged ? app.Target : Path.GetFileName(app.Target);
         foreach (var (known, glyph, top, bottom) in Known)
         {
@@ -80,7 +80,7 @@ public static class TileArt
     });
 
     /// <summary>Lưới ô nhỏ nhiều màu, cho nút mở menu Start.</summary>
-    public static ImageSource Launcher() => Render(dc =>
+    private static ImageSource Launcher() => Render(dc =>
     {
         DrawTile(dc, Gradient("#E9ECF2", "#B4BAC6"));
         string[] colors = ["#FF5F57", "#FF9F0A", "#FFD60A", "#30D158", "#40C8E0", "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F"];
@@ -106,12 +106,22 @@ public static class TileArt
     /// <summary>Thu nhỏ sẵn về đúng cỡ lớn nhất sẽ hiện, để lúc phóng to thu nhỏ không phải tính lại độ nét.</summary>
     public static ImageSource Fit(ImageSource icon, int pixels) => Render(dc => dc.DrawImage(icon, new Rect(0, 0, pixels, pixels)), pixels);
 
-    public static bool HasCustom(AppIdentity app) => File.Exists(CustomPath(app));
+    /// <summary>Tên dùng để lưu ảnh riêng của nút Start.</summary>
+    public const string StartKey = "myisland:start";
+
+    /// <summary>Nút Start: ảnh người dùng chọn phủ kín ô, hoặc lưới màu mặc định.</summary>
+    public static ImageSource Start() => LoadCustom(StartKey) is { } photo ? Render(dc =>
+    {
+        DrawTile(dc, new ImageBrush(photo) { Stretch = Stretch.UniformToFill });
+        DrawGlassEdge(dc);
+    }) : Launcher();
+
+    public static bool HasCustom(string key) => File.Exists(CustomPath(key));
 
     /// <summary>Dùng ảnh người dùng chọn làm icon; null là bỏ và dùng lại icon mặc định.</summary>
-    public static void SetCustom(AppIdentity app, string? imagePath)
+    public static void SetCustom(string key, string? imagePath)
     {
-        string target = CustomPath(app);
+        string target = CustomPath(key);
         if (imagePath is null)
         {
             File.Delete(target);
@@ -122,13 +132,13 @@ public static class TileArt
         File.Copy(imagePath, target, overwrite: true);
     }
 
-    private static string CustomPath(AppIdentity app) => Path.Combine(CustomFolder,
+    private static string CustomPath(string key) => Path.Combine(CustomFolder,
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(app.Target.ToLowerInvariant())))[..24] + ".img");
+            System.Text.Encoding.UTF8.GetBytes(key.ToLowerInvariant())))[..24] + ".img");
 
-    private static BitmapSource? LoadCustom(AppIdentity app)
+    private static BitmapSource? LoadCustom(string key)
     {
-        string path = CustomPath(app);
+        string path = CustomPath(key);
         if (!File.Exists(path)) return null;
         try
         {

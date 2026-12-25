@@ -17,9 +17,6 @@ public sealed class AppSettings
     /// <summary>Mức chỉnh cỡ dock riêng cho từng màn hình; 1 là theo tỉ lệ màn hình.</summary>
     public Dictionary<string, double> DockSizes { get; set; } = [];
 
-    /// <summary>Tìm lời bài hát trên lrclib.net (gửi tên bài và ca sĩ).</summary>
-    public bool ShowLyrics { get; set; }
-
     /// <summary>Thành phố xem thời tiết; trống là chưa chọn.</summary>
     public string City { get; set; } = "";
 }
@@ -31,12 +28,6 @@ public static class Storage
 
     public static string Folder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyIsland");
-
-    private static string NotesFile => Path.Combine(Folder, "notes.txt");
-
-    public static string LoadNotes() => File.Exists(NotesFile) ? File.ReadAllText(NotesFile) : "";
-
-    public static void SaveNotes(string text) => WriteSafely(NotesFile, text);
 
     /// <summary>Đọc file JSON; chưa có hoặc bị hỏng thì trả về giá trị mới.</summary>
     public static T Load<T>(string name) where T : new()

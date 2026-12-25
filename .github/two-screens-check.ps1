@@ -21,6 +21,11 @@ public static class S {
     if (!SetupDiCallClassInstaller(0x19, s, ref i)) return "register " + Marshal.GetLastWin32Error();
     bool r; return UpdateDriverForPlugAndPlayDevicesW(IntPtr.Zero, id, inf, 1, out r) ? "ok" : "update " + Marshal.GetLastWin32Error();
   }
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct DM { [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string N; public ushort V, D, Size, X; public uint Fields; public int PX, PY, O, F;
+    public short C, Du, Y, T, Co; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Form; public ushort L; public int Bpp, W, H, Fl, Hz, I1, I2, I3, I4, R1, R2, P1, P2; }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string d, int m, ref DM s);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettingsExW(string d, ref DM s, IntPtr h, uint f, IntPtr p);
+  public static int SetMode(string d, int w, int h) { var s = new DM(); s.Size = (ushort)Marshal.SizeOf(typeof(DM)); if (!EnumDisplaySettingsW(d, -1, ref s)) return -99; s.W = w; s.H = h; s.Fields = 0x180000; return ChangeDisplaySettingsExW(d, ref s, IntPtr.Zero, 0, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] public static extern int SetDisplayConfig(int a, IntPtr b, int c, IntPtr d, uint f);
   delegate bool Each(IntPtr h, IntPtr p);
@@ -67,6 +72,11 @@ for ($i = 0; $i -lt 20 -and @(Screens).Count -lt 2; $i++) { Start-Sleep 1; if ($
 Screens | ForEach-Object { Write-Host "INFO screen $($_.DeviceName) $($_.Bounds) primary=$($_.Primary)" }
 if (@(Screens).Count -lt 2) { Get-PnpDevice -Class Display | ForEach-Object { Write-Host "INFO $($_.Status) $($_.FriendlyName) $($_.Problem)" }; Write-Host 'INFO SKIP: không gắn được màn hình ảo'; exit 0 }
 
+# Màn hình ảo lớn hơn màn hình chính, như laptop 2560 x 1600 cạnh màn hình 1920
+$xmlUsed = 'C:\VirtualDisplayDriver\vdd_settings.xml'; if (Test-Path $xmlUsed) { Write-Host "INFO modes $((Select-String -Path $xmlUsed -Pattern '<width>(\d+)</width>' | ForEach-Object { $_.Matches[0].Groups[1].Value }) -join ',')" }
+$other = Screens | Where-Object { -not $_.Primary } | Select-Object -First 1
+Write-Host "INFO change mode: $([S]::SetMode($other.DeviceName, 1920, 1080))"; Start-Sleep 3
+Screens | ForEach-Object { Write-Host "INFO screen now $($_.DeviceName) $($_.Bounds)" }
 $script:failed = 0
 function Try-Check($name, [scriptblock]$test) {
   try { $ok = & $test } catch { Write-Host "INFO $name : $($_.Exception.Message)"; $ok = $false }
@@ -113,10 +123,15 @@ foreach ($pair in @($first, $second), @($second, $first)) {
     [bool](Tile (Dock-On $pair[0]) 'Menu Start') -and -not (Tile (Dock-On $pair[1]) 'Menu Start')
   }
 }
-Try-Check 'the dock shrinks with the smaller screen' {
-  function Icon-Size($screen) { Call-Dock $screen; [S]::Move([int]($screen.Bounds.Left + 10), $screen.Bounds.Bottom - 1); Start-Sleep -Milliseconds 700; (Tile (Dock-On $screen) 'Menu Start').Current.BoundingRectangle.Width }
-  $a = Icon-Size $first; $b = Icon-Size $second; $want = $second.Bounds.Width / $first.Bounds.Width
-  Write-Host "INFO icons $a and $b px, ratio $([Math]::Round($b / $a, 2)), wanted $([Math]::Round($want, 2))"; [Math]::Abs($b / $a - $want) -lt 0.03
+Try-Check 'the dock takes the right share of each screen' {
+  $ok = $true
+  foreach ($s in $first, $second) {
+    Call-Dock $s; [S]::Move([int]($s.Bounds.Left + 10), $s.Bounds.Bottom - 1); Start-Sleep -Milliseconds 700
+    $box = (Tile (Dock-On $s) 'Menu Start').Current.BoundingRectangle; $size = $box.Width; Write-Host "INFO icon box $($box.X), $($box.Y), $($box.Width) x $($box.Height)"; $scale = [S]::GetDpiForWindow((Dock-On $s)) / 96
+    $want = 50 * 0.86 * $scale * [Math]::Min(1.15, [Math]::Max(0.6, $s.Bounds.Width / $scale / 1920))
+    Write-Host "INFO icons $size px on $($s.Bounds.Width) x $($s.Bounds.Height) at $($scale * 100)%, wanted $([Math]::Round($want, 1))"; $ok = $ok -and [Math]::Abs($size - $want) -lt 1.5
+  }
+  $ok
 }
 Try-Check 'a panel opens on the screen that was clicked' {
   Call-Dock $second; $r = (Tile (Dock-On $second) 'Điều khiển*').Current.BoundingRectangle; [S]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 1; [S]::Click(); Start-Sleep 2

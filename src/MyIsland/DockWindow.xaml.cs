@@ -54,7 +54,6 @@ public partial class DockWindow : Window
     private bool _tucked;
     private bool _light;
     private bool _bubbleShown;
-    private readonly double _ratio;
     private double _zoom = 1;
     private int _edgeTicks;
     private int _awayTicks;
@@ -66,22 +65,15 @@ public partial class DockWindow : Window
         Screen = screen;
         _dock = items;
         _panel = panel;
-        var primary = ScreenInfo.All().Find(x => x.IsPrimary).Bounds;
-        _ratio = primary.Width == 0 ? 1 : DockSize.RatioTo(screen.Bounds.Width, screen.Bounds.Height, primary.Width, primary.Height);
         SetZoom();
         _glass = new GlassBackdrop(Glass, blur: 2) { VisibleInCaptures = panel.VisibleInCaptures };
 
-        _start = Tool("Menu Start", TileArt.Launcher(), _ => Native.PressWindowsKey());
+        _start = Tool("Menu Start", TileArt.Start(), _ => Native.PressWindowsKey());
+        _start.MouseRightButtonUp += OnStartRightClick;
         _controls = Tool("Điều khiển", TileArt.Glyph("\uE9E9", "#B9BEC7", "#6F757F"), t => _panel.Toggle(PanelTab.Controls, AnchorOf(t)));
         _trash = Tool("Thùng rác", TileArt.Trash(onLight: false), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
         _trash.DragOver += OnTrashDragOver;
         _trash.Drop += OnTrashDrop;
-        foreach (DockTile tool in (DockTile[])[_start, _controls])
-        {
-            tool.DragOver += OnToolDragOver;
-            tool.Drop += OnToolDrop;
-        }
-
         _glass.LightChanged += UseColorsFor;
         _panel.OpenChanged += StartRendering;
         _dock.Items.CollectionChanged += OnItemsChanged;
@@ -146,6 +138,8 @@ public partial class DockWindow : Window
     {
         base.OnDpiChanged(oldDpi, newDpi);
         Dispatcher.InvokeAsync(Place); // WPF vừa tự đổi cỡ cửa sổ theo màn hình mới.
+        // Người dùng vừa đổi Scale trong Windows: tính lại cỡ dock.
+        if (Math.Abs(newDpi.DpiScaleX - Screen.Scale) > 0.01) _manager.RebuildSoon();
     }
 
     // Cửa sổ chỉ rộng vừa đủ cho dock lúc nở hết cỡ, để mỗi khung hình phải vẽ ít hơn.
@@ -161,11 +155,9 @@ public partial class DockWindow : Window
 
     // ---------------- Các icon
 
-    private int IconPixels => (int)Math.Ceiling(MaxIconSize * MaxScale * _zoom * Screen.Scale);
-
     private DockTile Tool(string label, ImageSource icon, Action<DockTile> clicked)
     {
-        var tile = new DockTile(label, icon, IconPixels);
+        var tile = new DockTile(label, icon);
         tile.Click += (_, _) => clicked(tile);
         return tile;
     }
@@ -173,7 +165,7 @@ public partial class DockWindow : Window
     // Phóng cả thanh dock theo một tỉ lệ để mọi khoảng cách và góc bo đều cân; riêng chữ trên nhãn giữ nguyên cỡ cho dễ đọc.
     private void SetZoom()
     {
-        _zoom = DockSize.Combine(_ratio, _panel.GetDockSize(Screen.Name));
+        _zoom = DockSize.Combine(DockSize.For(Screen.Bounds.Width, Screen.Bounds.Height, Screen.Scale), _panel.GetDockSize(Screen.Name));
         Zoom.ScaleX = Zoom.ScaleY = _zoom;
         BubbleZoom.ScaleX = BubbleZoom.ScaleY = 1 / _zoom;
     }
@@ -230,8 +222,13 @@ public partial class DockWindow : Window
     {
         int tiles = Strip.Children.OfType<DockTile>().Count();
         if (tiles == 0) return;
-        double room = Screen.Bounds.Width / Screen.Scale / _zoom - 60 - (Strip.Children.Count - tiles) * DockStrip.SeparatorWidth - MaxIconSize * 2;
-        Strip.IconSize = Math.Clamp(Math.Floor(room / tiles), 24, MaxIconSize);
+        // Mọi bề rộng đều tròn điểm ảnh thật, để icon đứng yên hiện đúng từng điểm và sắc nét.
+        double pixel = _zoom * Screen.Scale;
+        Strip.SeparatorWidth = Math.Round(15 * pixel) / pixel;
+        double room = Screen.Bounds.Width / pixel - 60 - (Strip.Children.Count - tiles) * Strip.SeparatorWidth - MaxIconSize * 2;
+        int pixels = (int)Math.Round(Math.Clamp(room / tiles, 24, MaxIconSize) * pixel - 0.01);
+        Strip.IconSize = pixels / pixel;
+        foreach (DockTile tile in Strip.Children.OfType<DockTile>()) tile.Pixels = pixels;
         Bar.Height = Strip.IconSize + DockTile.DotSpace + Padding_;
         Strip.InvalidateMeasure();
         Place();
@@ -240,7 +237,7 @@ public partial class DockWindow : Window
 
     private DockTile CreateAppTile(DockItem item)
     {
-        var tile = new DockTile(item.Name, item.Icon, IconPixels) { Item = item, IsRunning = item.IsRunning };
+        var tile = new DockTile(item.Name, item.Icon) { Item = item, IsRunning = item.IsRunning };
         tile.ItemChanged = (_, e) =>
         {
             if (e.PropertyName == nameof(DockItem.IsRunning)) tile.IsRunning = item.IsRunning;
@@ -333,6 +330,7 @@ public partial class DockWindow : Window
         slide.Completed += (_, _) =>
         {
             if (_tucked) Stage.Visibility = Visibility.Hidden;
+            else SnapToPixels();
         };
         Slide.BeginAnimation(TranslateTransform.YProperty, slide);
     }
@@ -390,7 +388,7 @@ public partial class DockWindow : Window
         {
             if (child is not DockTile tile)
             {
-                at += DockStrip.SeparatorWidth;
+                at += Strip.SeparatorWidth;
                 continue;
             }
             double target = Magnifier.Scale(at + Strip.IconSize / 2, pointer, Strip.IconSize * 2.6, MaxScale);
@@ -408,7 +406,21 @@ public partial class DockWindow : Window
         Bar.Width = Strip.CurrentWidth + Padding_ * 2;
         UpdateBubble();
         // Đứng yên thì ngừng vẽ hẳn; chuột di chuyển sẽ bật lại.
-        if (!moving) StopRendering();
+        if (moving) return;
+        StopRendering();
+        if (pointer is null) Dispatcher.InvokeAsync(SnapToPixels, DispatcherPriority.Loaded);
+    }
+
+    // Hàng icon được canh giữa nên có thể rơi vào giữa hai điểm ảnh; dời một phần điểm cho khớp.
+    private void SnapToPixels()
+    {
+        if (_rendering || _tucked || Slide.Y != 0 || PresentationSource.FromVisual(Strip) is null) return;
+        Point corner = Strip.PointToScreen(new Point(0, 0));
+        double pixel = _zoom * Screen.Scale;
+        // Chiều dọc tính từ đáy icon: chiều cao icon đã tròn điểm ảnh.
+        double bottom = Strip.PointToScreen(new Point(0, Strip.ActualHeight - DockTile.DotSpace)).Y;
+        Snap.X += (Math.Round(corner.X) - corner.X) / pixel;
+        Snap.Y += (Math.Round(bottom) - bottom) / pixel;
     }
 
     private void UpdateBubble()
@@ -486,8 +498,8 @@ public partial class DockWindow : Window
         if (item.IsRunning) menu.Items.Add(new Separator());
         AddCommand(menu, item.IsRunning ? "Mở cửa sổ mới" : "Mở", () => Launch(tile));
         AddCommand(menu, item.IsPinned ? "Bỏ khỏi dock" : "Giữ trong dock", () => _dock.SetPinned(item, !item.IsPinned));
-        AddCommand(menu, "Đổi icon...", () => ChooseIcon(tile));
-        if (TileArt.HasCustom(item.App)) AddCommand(menu, "Dùng lại icon mặc định", () => SetIcon(tile, null));
+        AddCommand(menu, "Đổi icon...", () => ChooseIcon(item.Name, path => SetIcon(tile, path)));
+        if (TileArt.HasCustom(item.App.Target)) AddCommand(menu, "Dùng lại icon mặc định", () => SetIcon(tile, null));
         if (item.IsRunning)
         {
             menu.Items.Add(new Separator());
@@ -499,23 +511,46 @@ public partial class DockWindow : Window
         Open(menu, tile);
     }
 
-    private void ChooseIcon(DockTile tile)
+    private void OnStartRightClick(object sender, MouseButtonEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = $"Chọn icon cho {tile.Label}", Filter = "Ảnh (*.png;*.ico;*.jpg)|*.png;*.ico;*.jpg;*.jpeg" };
-        if (dialog.ShowDialog() == true) SetIcon(tile, dialog.FileName);
+        e.Handled = true;
+        var menu = new ContextMenu();
+        if (AccountPicture.Find() is { } picture) AddCommand(menu, "Dùng ảnh tài khoản Windows", () => SetStartIcon(picture));
+        AddCommand(menu, "Đổi icon...", () => ChooseIcon("nút Start", SetStartIcon));
+        if (TileArt.HasCustom(TileArt.StartKey)) AddCommand(menu, "Dùng lại icon mặc định", () => SetStartIcon(null));
+        Open(menu, _start);
+    }
+
+    private static void ChooseIcon(string name, Action<string> chosen)
+    {
+        var dialog = new OpenFileDialog { Title = $"Chọn icon cho {name}", Filter = "Ảnh (*.png;*.ico;*.jpg)|*.png;*.ico;*.jpg;*.jpeg" };
+        if (dialog.ShowDialog() == true) chosen(dialog.FileName);
     }
 
     private void SetIcon(DockTile tile, string? path)
     {
+        if (TrySaveIcon(tile.Item!.App.Target, path)) _ = tile.Item.LoadIconAsync();
+    }
+
+    private void SetStartIcon(string? path)
+    {
+        if (TrySaveIcon(TileArt.StartKey, path)) _manager.UpdateStartIcon();
+    }
+
+    public void UpdateStartIcon(ImageSource icon) => _start.Icon = icon;
+
+    private bool TrySaveIcon(string key, string? path)
+    {
         try
         {
-            TileArt.SetCustom(tile.Item!.App, path);
-            _ = tile.Item.LoadIconAsync();
+            TileArt.SetCustom(key, path);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException)
         {
             Storage.Log(ex);
             _app.ShowToast("\uE783", "Không dùng được ảnh này làm icon");
+            return false;
         }
     }
 
@@ -627,23 +662,6 @@ public partial class DockWindow : Window
     // Thả file lên một app để mở bằng app đó; app dạng gói không nhận được tham số theo cách này.
     private static bool CanOpenFiles(DockTile tile, IDataObject data) =>
         tile.Item is { App.IsPackaged: false } && data.GetDataPresent(DataFormats.FileDrop);
-
-    // Kéo file tới các icon của MyIsland thì mở sẵn tab Mở nhanh để thả vào.
-    private void OnToolDragOver(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        e.Effects = PanelWindow.DropEffect(e);
-        FollowDrag(e);
-        if (e.Effects != DragDropEffects.None && !_panel.IsVisible)
-            _panel.Open(PanelTab.Launch, AnchorOf((DockTile)sender), takeKeyboard: false);
-    }
-
-    private void OnToolDrop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        EndDrag();
-        _panel.AddToLaunch(e.Data);
-    }
 
     private void OnTrashDragOver(object sender, DragEventArgs e)
     {

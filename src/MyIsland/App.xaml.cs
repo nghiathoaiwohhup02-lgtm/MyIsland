@@ -71,14 +71,15 @@ public partial class App : Application
         _panel.Notified += (glyph, text) => ShowToast(glyph, text, seconds: 10);
         _panel.UpdateRequested += ApplyUpdate;
         _panel.TrayRequested += () => _dock?.ShowTaskbar();
-        bool hotKeyReady = _panel.Start();
+        _panel.Start();
         CreateTrayIcon();
         _panel.UseDock ??= MessageBox.Show(
             "Dùng dock kiểu Mac thay taskbar Windows?\n\nTaskbar chỉ được ẩn đi, và hiện lại khi bạn tắt dock hoặc thoát MyIsland. "
             + "Bạn đổi lại lúc nào cũng được ở menu chuột phải của dock.",
             "MyIsland", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         SetDock(_panel.UseDock.Value);
-        ShowToast("\uE73E", hotKeyReady ? $"MyIsland {Version} đã sẵn sàng" : $"MyIsland {Version}, Alt+Space đang bận", seconds: 5);
+        ShowToast("\uE73E", _dock is null
+            ? $"MyIsland {Version} đã sẵn sàng" : $"MyIsland {Version} đã sẵn sàng, chạm chuột vào mép dưới để mở dock", seconds: 5);
         if (Installer.IsRunningInstalled) StartUpdateChecks();
     }
 
@@ -120,7 +121,7 @@ public partial class App : Application
             DockManager closing = _dock!;
             _dock = null;
             closing.Stop();
-            ShowToast("\uE946", "Đã trả lại taskbar. Mở MyIsland bằng Alt+Space hoặc biểu tượng ở khay hệ thống", seconds: 8);
+            ShowToast("\uE946", "Đã trả lại taskbar. Mở MyIsland bằng biểu tượng ở khay hệ thống", seconds: 8);
         }
     }
 
@@ -196,7 +197,7 @@ public partial class App : Application
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(new Forms.ToolStripMenuItem($"MyIsland {Version}") { Enabled = false });
-        menu.Items.Add("Mở MyIsland", null, (_, _) => _panel?.Open(PanelTab.Search));
+        menu.Items.Add("Mở MyIsland", null, (_, _) => _panel?.Open(PanelTab.Controls));
         _capturesMenu = new Forms.ToolStripMenuItem("Hiện dock trong ảnh chụp màn hình") { Checked = _panel!.VisibleInCaptures };
         _capturesMenu.Click += (_, _) => SetVisibleInCaptures(!_panel!.VisibleInCaptures);
         menu.Items.Add(_capturesMenu);
@@ -217,26 +218,18 @@ public partial class App : Application
             Visible = true,
         };
         _tray.BalloonTipClicked += (_, _) => ApplyUpdate();
-        _tray.DoubleClick += (_, _) => _panel?.Open(PanelTab.Search);
+        _tray.DoubleClick += (_, _) => _panel?.Open(PanelTab.Controls);
     }
 
     public void Uninstall()
     {
         if (Installer.ConfirmUninstall() is not { } deleteData) return;
-        _panel!.SaveNotes();
         Installer.Uninstall(deleteData);
         Shutdown();
     }
 
-    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
-    {
-        _panel?.SaveNotes();
-        base.OnSessionEnding(e);
-    }
-
     protected override void OnExit(ExitEventArgs e)
     {
-        _panel?.SaveNotes();
         if (_dock is not null)
         {
             Taskbar.Show();

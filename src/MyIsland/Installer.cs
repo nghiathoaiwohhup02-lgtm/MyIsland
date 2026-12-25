@@ -94,7 +94,7 @@ public static class Installer
         if (MessageBox.Show("Gỡ MyIsland khỏi máy?", "MyIsland", MessageBoxButton.OKCancel, MessageBoxImage.Question)
             != MessageBoxResult.OK) return null;
         return MessageBox.Show(
-            "Giữ lại ghi chú, việc cần làm và danh sách Mở nhanh cho lần cài sau?\n\nChọn Không để xóa hết, không lấy lại được.",
+            "Giữ lại dữ liệu đã lưu (việc cần làm, ghi chú cũ, thiết lập) cho lần cài sau?\n\nChọn Không để xóa hết, không lấy lại được.",
             "MyIsland", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.No;
     }
 

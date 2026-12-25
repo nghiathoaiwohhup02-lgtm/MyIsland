@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
@@ -9,7 +8,7 @@ namespace MyIsland;
 public sealed record DayForecast(DateOnly Day, int Code, double Max, double Min);
 public sealed record WeatherReport(string Place, double Temperature, int Code, List<DayForecast> Days);
 
-/// <summary>Các dịch vụ trên mạng: thời tiết (Open-Meteo) và lời bài hát (LRCLIB).</summary>
+/// <summary>Dịch vụ trên mạng: thời tiết từ Open-Meteo.</summary>
 public static class WebServices
 {
     private static readonly HttpClient Http = CreateClient();
@@ -17,7 +16,7 @@ public static class WebServices
     private static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("MyIsland/0.2");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MyIsland");
         return client;
     }
 
@@ -38,17 +37,6 @@ public static class WebServices
         return new WeatherReport(place.Name, forecast.Current.Temperature, forecast.Current.Code, days);
     }
 
-    /// <summary>Lời có mốc thời gian; trống khi không có bài này.</summary>
-    public static async Task<Lyrics> GetLyricsAsync(string title, string artist, TimeSpan duration)
-    {
-        string url = $"https://lrclib.net/api/get?track_name={Uri.EscapeDataString(title)}&artist_name={Uri.EscapeDataString(artist)}";
-        if (duration > TimeSpan.Zero) url += $"&duration={(int)duration.TotalSeconds}";
-        using HttpResponseMessage response = await Http.GetAsync(url);
-        if (response.StatusCode == HttpStatusCode.NotFound) return Lyrics.Parse(null);
-        response.EnsureSuccessStatusCode();
-        return Lyrics.Parse((await response.Content.ReadFromJsonAsync<LyricsResult>())?.SyncedLyrics);
-    }
-
     /// <summary>Tên tiếng Việt của mã thời tiết WMO.</summary>
     public static string Describe(int code) => code switch
     {
@@ -59,7 +47,6 @@ public static class WebServices
 
     private sealed record PlaceResult(List<Place>? Results);
     private sealed record Place(string Name, double Latitude, double Longitude);
-    private sealed record LyricsResult(string? SyncedLyrics);
     private sealed record Forecast(Current? Current, Daily? Daily);
     private sealed record Current(
         [property: JsonPropertyName("temperature_2m")] double Temperature,

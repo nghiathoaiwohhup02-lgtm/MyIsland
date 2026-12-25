@@ -134,11 +134,18 @@ public class AppPathTests
 public class DockSizeTests
 {
     [Theory]
-    [InlineData(1920, 1080, 0.75)]  // Màn hình phụ Full HD cạnh màn hình chính 2560 x 1600.
-    [InlineData(2560, 1600, 1)]
-    [InlineData(1080, 1920, 0.75)]  // Dựng dọc.
-    [InlineData(800, 600, 0.6)]
-    [InlineData(5120, 2880, 1.3)]
-    public void FollowsTheScreen(int width, int height, double ratio) =>
-        Assert.Equal(ratio, DockSize.RatioTo(width, height, 2560, 1600), 3);
+    [InlineData(1920, 1080, 1.0, 0.86)]
+    [InlineData(2560, 1600, 2.0, 0.573)]  // Laptop 2560 x 1600 ở Scale 200%: rộng bằng 1280 điểm.
+    [InlineData(1080, 1920, 1.0, 0.86)]   // Dựng dọc.
+    [InlineData(1024, 768, 1.0, 0.516)]
+    [InlineData(3840, 2160, 1.0, 0.989)]
+    public void FollowsTheScreen(int width, int height, double scale, double size) =>
+        Assert.Equal(size, DockSize.For(width, height, scale), 3);
+
+    [Fact]
+    public void TakesTheSameShareOfEveryScreen()
+    {
+        double desktop = DockSize.For(1920, 1080, 1) / 1920, laptop = DockSize.For(2560, 1600, 2) * 2 / 2560;
+        Assert.Equal(desktop, laptop, 6);
+    }
 }
