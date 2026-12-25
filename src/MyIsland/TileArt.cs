@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.IO;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -7,19 +7,45 @@ using System.Windows.Media.Imaging;
 namespace MyIsland;
 
 /// <summary>
+/// Cách vẽ một icon, giữ dạng nét vẽ thay vì ảnh. Mỗi cỡ hiển thị được vẽ lại từ đầu đúng theo lưới điểm ảnh của nó,
+/// nên không bị nhòe hay răng cưa do thu nhỏ từ một ảnh lớn.
+/// </summary>
+public sealed class TilePicture(Action<TileCanvas> paint)
+{
+    public ImageSource Draw(int pixels)
+    {
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen()) paint(new TileCanvas(dc, pixels));
+        var bitmap = new RenderTargetBitmap(pixels, pixels, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    public void DrawOn(TileCanvas canvas) => paint(canvas);
+}
+
+/// <summary>Mặt vẽ của một icon, theo điểm ảnh thật. Mép ô luôn rơi đúng ranh giới điểm ảnh.</summary>
+public sealed class TileCanvas(DrawingContext dc, int pixels)
+{
+    public DrawingContext Context { get; } = dc;
+    public int Pixels { get; } = pixels;
+    public Rect Tile { get; } = TileGrid.TileOf(pixels) is var (start, size) ? new Rect(start, start, size, size) : default;
+}
+
+/// <summary>
 /// Vẽ icon theo khuôn của dock kiểu Mac: ô vuông bo cong, nền chuyển màu, cùng một cỡ.
 /// Hình được vẽ mới từ phông icon của Windows hoặc icon của chính ứng dụng, không dùng hình của Apple.
 /// </summary>
 public static class TileArt
 {
-    private const int Size = 192;
-    // Chừa lề cho bóng đổ, như lưới icon của Mac.
-    private const double Inset = Size * 0.075;
-    private static readonly Rect Tile = new(Inset, Inset, Size - Inset * 2, Size - Inset * 2);
-    private static readonly Geometry Shape = CreateShape(Tile);
+    /// <summary>Tên dùng để lưu ảnh riêng của nút Start.</summary>
+    public const string StartKey = "myisland:start";
+
     private static readonly Typeface Glyphs = new(new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
         FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-    private static readonly FontFamily TextFont = new("Segoe UI Variable Display, Segoe UI");
+    private static readonly Typeface BadgeFont = new(new FontFamily("Segoe UI Variable Display, Segoe UI"),
+        FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     private static readonly string CustomFolder = Path.Combine(Storage.Folder, "icons");
 
     // App có sẵn của Windows: tên file hoặc phần đầu mã ứng dụng, ký hiệu, màu trên, màu dưới.
@@ -46,7 +72,7 @@ public static class TileArt
     ];
 
     /// <summary>null khi chưa lấy được icon của app.</summary>
-    public static ImageSource? ForApp(AppIdentity app)
+    public static TilePicture? ForApp(AppIdentity app)
     {
         if (LoadCustom(app.Target) is { } custom) return FromImage(custom) ?? Unknown();
         string name = app.IsPackaged ? app.Target : Path.GetFileName(app.Target);
@@ -59,66 +85,64 @@ public static class TileArt
         return app.LoadIcon() is BitmapSource icon ? FromImage(icon) : null;
     }
 
-    public static ImageSource Unknown() => Glyph("\uECAA", "#9AA0AA", "#4C525C");
+    public static TilePicture Unknown() => Glyph("\uECAA", "#9AA0AA", "#4C525C");
 
-    public static ImageSource Glyph(string glyph, string top, string bottom) => Render(dc =>
+    public static TilePicture Glyph(string glyph, string top, string bottom) => new(canvas =>
     {
-        DrawTile(dc, Gradient(top, bottom));
-        // Ký hiệu như một miếng kính nổi: bóng mờ bên dưới, mặt trắng hơi trong.
-        double middle = Tile.Top + Tile.Height / 2;
-        DrawCentered(dc, glyph, Glyphs, Size * 0.48, new SolidColorBrush(Color.FromArgb(45, 0, 0, 0)), middle + 3);
-        DrawCentered(dc, glyph, Glyphs, Size * 0.48, new LinearGradientBrush(Colors.White, Color.FromArgb(215, 255, 255, 255), 90), middle);
-        DrawGlassEdge(dc);
+        DrawTile(canvas, Gradient(top, bottom));
+        DrawGlyph(canvas, glyph, Brushes.White);
+        DrawGlassEdge(canvas);
     });
 
-    public static ImageSource Trash(bool onLight) => Render(dc =>
+    public static TilePicture Trash(bool onLight) => new(canvas =>
     {
-        DrawTile(dc, onLight ? Gradient("#FFFFFF", "#D9D9E0") : Gradient("#73FFFFFF", "#40FFFFFF"));
-        Brush ink = onLight ? new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x74)) : Brushes.White;
-        DrawCentered(dc, "\uE74D", Glyphs, Size * 0.46, ink, Tile.Top + Tile.Height / 2);
-        DrawGlassEdge(dc);
+        DrawTile(canvas, onLight ? Gradient("#FFFFFF", "#D9D9E0") : Gradient("#73FFFFFF", "#40FFFFFF"));
+        DrawGlyph(canvas, "\uE74D", onLight ? new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x74)) : Brushes.White);
+        DrawGlassEdge(canvas);
     });
 
-    /// <summary>Lưới ô nhỏ nhiều màu, cho nút mở menu Start.</summary>
-    private static ImageSource Launcher() => Render(dc =>
+    /// <summary>Nút Start: ảnh người dùng chọn phủ kín ô, hoặc lưới ô nhỏ nhiều màu.</summary>
+    public static TilePicture Start()
     {
-        DrawTile(dc, Gradient("#E9ECF2", "#B4BAC6"));
+        if (LoadCustom(StartKey) is not { } photo) return Launcher();
+        Pixels square = Pixels.From(photo).CenterSquare();
+        return new TilePicture(canvas =>
+        {
+            DrawTile(canvas, Gradient("#FFFFFF", "#ECECF0"));
+            FillTile(canvas, square, overlap: 0);
+            DrawGlassEdge(canvas);
+        });
+    }
+
+    private static TilePicture Launcher() => new(canvas =>
+    {
+        DrawTile(canvas, Gradient("#E9ECF2", "#B4BAC6"));
         string[] colors = ["#FF5F57", "#FF9F0A", "#FFD60A", "#30D158", "#40C8E0", "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F"];
-        double cell = Tile.Width * 0.2, gap = Tile.Width * 0.07, start = (Size - cell * 3 - gap * 2) / 2;
+        var (cell, gap, start) = TileGrid.LauncherOf((int)canvas.Tile.Width);
         for (int i = 0; i < colors.Length; i++)
         {
-            var spot = new Rect(start + i % 3 * (cell + gap), start + i / 3 * (cell + gap), cell, cell);
-            dc.DrawRoundedRectangle(new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])), null, spot, 8, 8);
+            var spot = new Rect(canvas.Tile.Left + start + i % 3 * (cell + gap), canvas.Tile.Top + start + i / 3 * (cell + gap), cell, cell);
+            canvas.Context.DrawRoundedRectangle(new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])), null,
+                spot, cell * 0.24, cell * 0.24);
         }
-        DrawGlassEdge(dc);
+        DrawGlassEdge(canvas);
     });
 
     /// <summary>Icon có chấm đỏ báo số ở góc.</summary>
-    public static ImageSource WithBadge(ImageSource icon, string text) => Render(dc =>
+    public static TilePicture WithBadge(TilePicture icon, string text) => new(canvas =>
     {
-        dc.DrawImage(icon, new Rect(0, 0, Size, Size));
-        var center = new Point(Size * 0.82, Size * 0.18);
-        dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xFF, 0x3B, 0x30)), null, center, Size * 0.15, Size * 0.15);
-        var label = Text(text, new Typeface(TextFont, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), Size * 0.19, Brushes.White);
-        dc.DrawText(label, new Point(center.X - label.Width / 2, center.Y - label.Height / 2));
+        icon.DrawOn(canvas);
+        double size = canvas.Pixels;
+        var center = new Point(size * 0.82, size * 0.18);
+        canvas.Context.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xFF, 0x3B, 0x30)), null, center, size * 0.15, size * 0.15);
+        FormattedText label = Text(text, BadgeFont, size * 0.19, Brushes.White);
+        canvas.Context.DrawText(label, new Point(center.X - label.Width / 2, center.Y - label.Height / 2));
     });
-
-    /// <summary>Thu nhỏ sẵn về đúng cỡ lớn nhất sẽ hiện, để lúc phóng to thu nhỏ không phải tính lại độ nét.</summary>
-    public static ImageSource Fit(ImageSource icon, int pixels) => Render(dc => dc.DrawImage(icon, new Rect(0, 0, pixels, pixels)), pixels);
-
-    /// <summary>Tên dùng để lưu ảnh riêng của nút Start.</summary>
-    public const string StartKey = "myisland:start";
-
-    /// <summary>Nút Start: ảnh người dùng chọn phủ kín ô, hoặc lưới màu mặc định.</summary>
-    public static ImageSource Start() => LoadCustom(StartKey) is { } photo ? Render(dc =>
-    {
-        DrawTile(dc, new ImageBrush(photo) { Stretch = Stretch.UniformToFill });
-        DrawGlassEdge(dc);
-    }) : Launcher();
 
     public static bool HasCustom(string key) => File.Exists(CustomPath(key));
 
     /// <summary>Dùng ảnh người dùng chọn làm icon; null là bỏ và dùng lại icon mặc định.</summary>
+    /// <exception cref="UnreadablePictureException">Ảnh không đọc được; thông báo nói rõ lý do.</exception>
     public static void SetCustom(string key, string? imagePath)
     {
         string target = CustomPath(key);
@@ -127,9 +151,13 @@ public static class TileArt
             File.Delete(target);
             return;
         }
-        Load(imagePath); // Ảnh không đọc được thì báo lỗi ngay, trước khi chép.
+        // Lưu bản PNG nhỏ gọn thay vì chép nguyên ảnh gốc, để lần sau luôn đọc được dù ảnh gốc là loại nào.
+        BitmapSource picture = PictureReader.Read(imagePath, maxSize: 512);
         Directory.CreateDirectory(CustomFolder);
-        File.Copy(imagePath, target, overwrite: true);
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+        string temp = target + ".tmp";
+        using (FileStream stream = File.Create(temp)) encoder.Save(stream);
+        File.Move(temp, target, overwrite: true);
     }
 
     private static string CustomPath(string key) => Path.Combine(CustomFolder,
@@ -142,102 +170,90 @@ public static class TileArt
         if (!File.Exists(path)) return null;
         try
         {
-            return Load(path);
+            return PictureReader.Read(path, maxSize: 512);
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UnreadablePictureException)
         {
             Storage.Log(ex);
             return null;
         }
     }
 
-    // File .ico chứa nhiều cỡ; lấy cỡ lớn nhất.
-    private static BitmapSource Load(string path)
-    {
-        using FileStream stream = File.OpenRead(path);
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        BitmapSource image = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
-        image.Freeze();
-        return image;
-    }
-
     // Icon vốn đã là ô vuông đầy đặn thì phủ kín khuôn; icon có hình riêng thì đặt trên nền sáng.
-    private static ImageSource? FromImage(BitmapSource image)
+    private static TilePicture? FromImage(BitmapSource image)
     {
-        var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
-        int width = bgra.PixelWidth, height = bgra.PixelHeight;
-        byte[] pixels = new byte[width * height * 4];
-        bgra.CopyPixels(pixels, width * 4, 0);
-        IconShape shape = IconShape.Measure(pixels, width, height);
+        Pixels all = Pixels.From(image);
+        IconShape shape = all.Measure();
         if (shape.IsEmpty) return null;
-        var cropped = new CroppedBitmap(bgra, new Int32Rect(shape.Left, shape.Top, shape.Width, shape.Height));
+        Pixels picture = all.Crop(shape.Left, shape.Top, shape.Width, shape.Height);
 
-        return Render(dc =>
+        return new TilePicture(canvas =>
         {
+            Rect tile = canvas.Tile;
+            DrawTile(canvas, Gradient("#FFFFFF", "#ECECF0"));
             if (shape.FillsSquare)
             {
-                DrawTile(dc, Gradient("#FFFFFF", "#EDEDF0"));
-                dc.PushClip(Shape);
-                Rect over = Tile;
-                over.Inflate(2, 2); // Che mép bo góc sẵn có của icon.
-                dc.DrawImage(cropped, over);
-                dc.Pop();
-                DrawGlassEdge(dc);
-                return;
+                FillTile(canvas, picture, overlap: Math.Max(1, (int)Math.Round(tile.Width * 0.012))); // Che mép bo góc sẵn có của icon.
             }
-            DrawTile(dc, Gradient("#FFFFFF", "#E9E9EE"));
-            double scale = Tile.Width * 0.72 / Math.Max(shape.Width, shape.Height);
-            double w = shape.Width * scale, h = shape.Height * scale;
-            dc.DrawImage(cropped, new Rect((Size - w) / 2, (Size - h) / 2, w, h));
-            DrawGlassEdge(dc);
+            else
+            {
+                var (x, y, w, h) = TileGrid.ContentOf((int)tile.Width, shape.Width, shape.Height);
+                canvas.Context.DrawImage(picture.Resize(w, h), new Rect(tile.Left + x, tile.Top + y, w, h));
+            }
+            DrawGlassEdge(canvas);
         });
     }
 
-    private static ImageSource Render(Action<DrawingContext> draw, int size = Size)
+    private static void FillTile(TileCanvas canvas, Pixels picture, int overlap)
     {
-        var visual = new DrawingVisual();
-        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
-        using (DrawingContext dc = visual.RenderOpen()) draw(dc);
-        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+        Rect area = canvas.Tile;
+        area.Inflate(overlap, overlap);
+        canvas.Context.PushClip(ShapeOf(canvas.Tile));
+        canvas.Context.DrawImage(picture.Resize((int)area.Width, (int)area.Height), area);
+        canvas.Context.Pop();
     }
 
-    private static void DrawTile(DrawingContext dc, Brush fill)
+    private static void DrawTile(TileCanvas canvas, Brush fill)
     {
+        Geometry shape = ShapeOf(canvas.Tile);
+        double unit = canvas.Pixels / 192.0;
         for (int i = 4; i >= 1; i--) // Bóng đổ mềm.
         {
-            dc.PushTransform(new TranslateTransform(0, i * 1.2));
-            dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(16, 0, 0, 0)), i * 2.5), Shape);
-            dc.Pop();
+            canvas.Context.PushTransform(new TranslateTransform(0, i * 1.4 * unit));
+            canvas.Context.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(15, 0, 0, 0)), i * 2.5 * unit), shape);
+            canvas.Context.Pop();
         }
-        dc.DrawGeometry(fill, null, Shape);
+        canvas.Context.DrawGeometry(fill, null, shape);
     }
 
-    // Lớp kính trên mặt icon: ánh sáng loang ở nửa trên và viền bắt sáng ở hai góc đối nhau.
-    private static void DrawGlassEdge(DrawingContext dc)
+    // Ánh sáng loang nhẹ ở nửa trên, và một nét viền rất mờ. Viền sáng rõ sẽ thành bậc thang ở góc bo khi icon nhỏ.
+    private static void DrawGlassEdge(TileCanvas canvas)
     {
-        dc.PushClip(Shape);
-        var shine = new LinearGradientBrush(Color.FromArgb(70, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90);
-        dc.DrawRectangle(shine, null, new Rect(Tile.Left, Tile.Top, Tile.Width, Tile.Height * 0.45));
-        var rim = new LinearGradientBrush
+        Rect tile = canvas.Tile;
+        Geometry shape = ShapeOf(tile);
+        canvas.Context.PushClip(shape);
+        var shine = new LinearGradientBrush(Color.FromArgb(46, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90);
+        canvas.Context.DrawRectangle(shine, null, new Rect(tile.Left, tile.Top, tile.Width, tile.Height * 0.5));
+        double strength = Math.Clamp((canvas.Pixels - 40) / 60.0, 0, 1); // Chỉ hiện dần khi icon đủ lớn.
+        if (strength > 0)
         {
-            StartPoint = new Point(0, 0), EndPoint = new Point(1, 1),
-            GradientStops =
-            [
-                new GradientStop(Color.FromArgb(235, 255, 255, 255), 0.08), new GradientStop(Color.FromArgb(70, 255, 255, 255), 0.35),
-                new GradientStop(Color.FromArgb(30, 255, 255, 255), 0.6), new GradientStop(Color.FromArgb(150, 255, 255, 255), 0.95),
-            ],
-        };
-        dc.DrawGeometry(null, new Pen(rim, 5), Shape); // Nửa ngoài của nét bị cắt đi.
-        dc.Pop();
+            var rim = new LinearGradientBrush(Color.FromArgb((byte)(120 * strength), 255, 255, 255),
+                Color.FromArgb((byte)(25 * strength), 255, 255, 255), 60);
+            canvas.Context.DrawGeometry(null, new Pen(rim, 2), shape); // Nửa ngoài của nét bị cắt đi.
+        }
+        canvas.Context.Pop();
     }
 
-    private static void DrawCentered(DrawingContext dc, string text, Typeface font, double size, Brush brush, double middle)
+    // Ký hiệu được vẽ như hình khối thay vì chữ, để cỡ nào cũng mượt như nhau.
+    private static void DrawGlyph(TileCanvas canvas, string glyph, Brush ink)
     {
-        FormattedText formatted = Text(text, font, size, brush);
-        dc.DrawText(formatted, new Point((Size - formatted.Width) / 2, middle - formatted.Height / 2));
+        Geometry shape = Text(glyph, Glyphs, canvas.Tile.Width * 0.56, ink).BuildGeometry(new Point(0, 0));
+        Rect bounds = shape.Bounds;
+        double x = Math.Round(canvas.Tile.Left + (canvas.Tile.Width - bounds.Width) / 2) - bounds.Left;
+        double y = Math.Round(canvas.Tile.Top + (canvas.Tile.Height - bounds.Height) / 2) - bounds.Top;
+        canvas.Context.PushTransform(new TranslateTransform(x, y));
+        canvas.Context.DrawGeometry(ink, null, shape);
+        canvas.Context.Pop();
     }
 
     private static FormattedText Text(string text, Typeface font, double size, Brush brush) =>
@@ -246,19 +262,20 @@ public static class TileArt
     private static LinearGradientBrush Gradient(string top, string bottom) => new(
         (Color)ColorConverter.ConvertFromString(top), (Color)ColorConverter.ConvertFromString(bottom), 90);
 
-    // Đường cong siêu elip: cạnh gần thẳng, góc cong liên tục thay vì cung tròn.
-    private static Geometry CreateShape(Rect r)
+    // Cạnh thẳng hoàn toàn, chỉ góc là cong liên tục; cạnh hơi cong sẽ lộ thành bậc dài khi icon nhỏ.
+    private static Geometry ShapeOf(Rect r)
     {
-        const double power = 2 / 4.6;
-        var points = new List<Point>();
-        for (int degree = 0; degree < 360; degree += 2)
+        double q = r.Width * 0.38, c = q * 0.25;
+        var figure = new PathFigure { StartPoint = new Point(r.Left + q, r.Top), IsClosed = true };
+        void Corner(Point line, Point a, Point b, Point end)
         {
-            double cos = Math.Cos(degree * Math.PI / 180), sin = Math.Sin(degree * Math.PI / 180);
-            points.Add(new Point(
-                r.Left + r.Width / 2 * (1 + Math.Sign(cos) * Math.Pow(Math.Abs(cos), power)),
-                r.Top + r.Height / 2 * (1 + Math.Sign(sin) * Math.Pow(Math.Abs(sin), power))));
+            figure.Segments.Add(new LineSegment(line, true));
+            figure.Segments.Add(new BezierSegment(a, b, end, true));
         }
-        var figure = new PathFigure(points[0], [new PolyLineSegment(points.Skip(1), true)], true);
+        Corner(new(r.Right - q, r.Top), new(r.Right - c, r.Top), new(r.Right, r.Top + c), new(r.Right, r.Top + q));
+        Corner(new(r.Right, r.Bottom - q), new(r.Right, r.Bottom - c), new(r.Right - c, r.Bottom), new(r.Right - q, r.Bottom));
+        Corner(new(r.Left + q, r.Bottom), new(r.Left + c, r.Bottom), new(r.Left, r.Bottom - c), new(r.Left, r.Bottom - q));
+        Corner(new(r.Left, r.Top + q), new(r.Left, r.Top + c), new(r.Left + c, r.Top), new(r.Left + q, r.Top));
         var geometry = new PathGeometry([figure]);
         geometry.Freeze();
         return geometry;

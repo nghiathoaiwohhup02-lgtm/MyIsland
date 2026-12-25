@@ -175,17 +175,22 @@ internal static class Native
     }
 
     /// <summary>Icon cỡ lớn của file hoặc ứng dụng.</summary>
-    public static ImageSource? GetLargeIcon(string path) => GetIcon(path, 256);
+    public static ImageSource? GetLargeIcon(string path) => GetIcon(path, 256, IconOnly);
 
-    private static BitmapSource? GetIcon(string path, int size)
+    /// <summary>Ảnh thu nhỏ do Explorer tạo; null khi Explorer cũng không đọc được file.</summary>
+    public static ImageSource? GetThumbnail(string path, int size) => GetIcon(path, size, ThumbnailOnly);
+
+    private const int IconOnly = 4;
+    private const int ThumbnailOnly = 8;
+
+    private static BitmapSource? GetIcon(string path, int size, int kind)
     {
         Guid id = typeof(IShellItemImageFactory).GUID;
         if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out IShellItemImageFactory? item) != 0
             || item is null) return null;
         try
         {
-            const int iconOnly = 4;
-            if (item.GetImage(new SIZE { Width = size, Height = size }, iconOnly, out IntPtr bitmap) != 0) return null;
+            if (item.GetImage(new SIZE { Width = size, Height = size }, kind, out IntPtr bitmap) != 0) return null;
             try
             {
                 return ToImageWithAlpha(bitmap);

@@ -10,7 +10,7 @@ PixelPerch: chúng được vẽ từ phông icon của Windows và icon của c
 
 - Kính kiểu Liquid Glass: trong, bẻ cong hình phía sau ở mép và có viền bắt sáng. Hiệu ứng được tự vẽ mô phỏng.
 - Icon phóng to dần theo chuột, nảy lên khi đang mở app, có chấm dưới app đang chạy.
-- Mỗi màn hình có một dock, chiếm cùng một tỉ lệ của màn hình đó (đã kể Scale) và chỉnh riêng được ở menu chuột phải; chuyển động chạy theo tần số quét (120, 144 Hz...).
+- Mỗi màn hình có một dock, cỡ tính theo màn hình đó (đã kể Scale) và chỉnh riêng được ở menu chuột phải; chuyển động chạy theo tần số quét (120, 144 Hz...).
 - App ghim lần đầu lấy theo taskbar. Kéo để sắp xếp, kéo hẳn ra ngoài để bỏ ghim, thả file lên app để mở bằng app đó.
 - Chuột phải vào app: chọn cửa sổ, mở cửa sổ mới, giữ trong dock, **Đổi icon...** bằng ảnh của bạn (png, ico, jpg), thoát.
 - Chuột phải vào nút Start để dùng ảnh tài khoản Windows hoặc ảnh bất kỳ làm icon. Ảnh chỉ lưu trên máy.
@@ -47,7 +47,7 @@ Cần Windows 10 bản 2004 trở lên để có kính mờ; bản cũ hơn (t�
 
 - **Cài:** tải `MyIsland.exe` ở trang **Releases**, chạy rồi chọn *Có*. Chỉ cần làm một lần.
   App nằm ở `%LOCALAPPDATA%\Programs\MyIsland`, không cần quyền quản trị.
-- **Cập nhật:** bản đã cài kiểm tra GitHub Releases mỗi 30 phút. Có bản mới thì app tải sẵn, đối chiếu mã SHA-256 rồi báo;
+- **Cập nhật:** bản đã cài kiểm tra GitHub Releases mỗi 10 phút. Có bản mới thì app tải sẵn, đối chiếu mã SHA-256 rồi báo;
   bấm vào thông báo hoặc icon *Cập nhật* trên dock là xong. Việc này chỉ chạy được khi repo công khai.
   Mở một bản mới bằng tay cũng tự thay bản đang chạy.
 - **Gỡ:** Cài đặt Windows → Ứng dụng → MyIsland, hoặc *Gỡ cài đặt...* ở menu chuột phải của dock. App hỏi bạn muốn giữ hay xóa dữ liệu đã lưu.

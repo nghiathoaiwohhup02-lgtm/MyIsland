@@ -159,6 +159,11 @@ Copy-Item "$data\dock.json" "$dir\dock.json" -ErrorAction SilentlyContinue
 ConvertTo-Json @($pins | ForEach-Object { @{ App = @{ Target = $_; IsPackaged = $false }; Name = [IO.Path]::GetFileNameWithoutExtension($_); Arguments = '' } }) -Depth 4 | Set-Content "$data\dock.json" -Encoding utf8
 Start-Island; Start-Sleep 4; Show-Dock; Shot 'many-icons'
 Write-Host "INFO $($pins.Count) pinned apps"
+# Ảnh nguyên điểm ảnh, để soi độ nét của icon khi đứng yên
+[U]::Move($mid - 700, $screen.Height - 1); Start-Sleep -Milliseconds 350
+$b = New-Object System.Drawing.Bitmap 640, 62; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($mid - 320, $screen.Height - 62, 0, 0, $b.Size); $g.Dispose()
+$m = New-Object System.IO.MemoryStream; $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Png); $t = [Convert]::ToBase64String($m.ToArray()); $b.Dispose()
+for ($i = 0; $i -lt $t.Length; $i += 4000) { Write-Host "IMG|sharp|$($t.Substring($i, [Math]::Min(4000, $t.Length - $i)))" }
 Check 'every app has its own icon' (-not (Test-Path "$data\log.txt") -or -not (Select-String -Path "$data\log.txt" -Pattern 'Không lấy được icon' -Encoding utf8 -Quiet))
 Stop-Process -Id $app.Id; Start-Sleep 2; Remove-Item "$data\dock.json"
 if (Test-Path "$dir\dock.json") { Copy-Item "$dir\dock.json" "$data\dock.json" }

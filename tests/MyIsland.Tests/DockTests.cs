@@ -135,17 +135,77 @@ public class DockSizeTests
 {
     [Theory]
     [InlineData(1920, 1080, 1.0, 0.86)]
-    [InlineData(2560, 1600, 2.0, 0.573)]  // Laptop 2560 x 1600 ở Scale 200%: rộng bằng 1280 điểm.
+    [InlineData(2560, 1600, 2.0, 0.793)]  // Laptop 2560 x 1600 ở Scale 200%: icon khoảng 79 điểm ảnh.
     [InlineData(1080, 1920, 1.0, 0.86)]   // Dựng dọc.
-    [InlineData(1024, 768, 1.0, 0.516)]
-    [InlineData(3840, 2160, 1.0, 0.989)]
+    [InlineData(1024, 768, 1.0, 0.758)]
+    [InlineData(3840, 2160, 1.0, 0.988)]
     public void FollowsTheScreen(int width, int height, double scale, double size) =>
         Assert.Equal(size, DockSize.For(width, height, scale), 3);
+}
+
+public class TileGridTests
+{
+    [Fact]
+    public void EverythingIsCenteredOnWholePixelsAtEverySize()
+    {
+        for (int pixels = 20; pixels <= 200; pixels++)
+        {
+            var (start, tile) = TileGrid.TileOf(pixels);
+            Assert.Equal(pixels, start * 2 + tile);
+
+            var (cell, gap, inset) = TileGrid.LauncherOf(tile);
+            Assert.Equal(tile, inset * 2 + cell * 3 + gap * 2);
+
+            var (x, y, width, height) = TileGrid.ContentOf(tile, 256, 200);
+            Assert.Equal((tile, tile), (x * 2 + width, y * 2 + height));
+            Assert.InRange(width / (double)tile, 0.65, 0.79);
+        }
+    }
+}
+
+public class ImageKindTests
+{
+    [Theory]
+    [InlineData("89504E470D0A1A0A0000000D", "PNG")]
+    [InlineData("FFD8FFE000104A4649460001", "JPEG")]
+    [InlineData("524946462400000057454250", "WebP")]
+    [InlineData("000000186674797068656963", "HEIC")]
+    [InlineData("000000206674797061766966", "AVIF")]
+    [InlineData("3C68746D6C3E3C626F64793E", null)]
+    [InlineData("", null)]
+    public void LooksAtTheContent(string start, string? kind) => Assert.Equal(kind, ImageKind.Detect(Convert.FromHexString(start)));
+}
+
+public class ResamplerTests
+{
+    private static byte[] Paint(int width, int height, Func<int, int, byte> value)
+    {
+        var pixels = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                for (int c = 0; c < 4; c++) pixels[(y * width + x) * 4 + c] = c == 3 ? (byte)255 : value(x, y);
+        return pixels;
+    }
 
     [Fact]
-    public void TakesTheSameShareOfEveryScreen()
+    public void AFlatPictureStaysFlat() =>
+        Assert.All(Resampler.Resize(Paint(256, 200, (_, _) => 90), 256, 200, 26, 20).Where((_, i) => i % 4 != 3), p => Assert.Equal(90, p));
+
+    [Fact]
+    public void FineDetailIsAveragedInsteadOfSkipped()
     {
-        double desktop = DockSize.For(1920, 1080, 1) / 1920, laptop = DockSize.For(2560, 1600, 2) * 2 / 2560;
-        Assert.Equal(desktop, laptop, 6);
+        // Sọc đen trắng rộng một điểm: thu nhỏ đúng thì ra màu xám đều, bỏ bớt điểm thì ra đen hoặc trắng.
+        byte[] small = Resampler.Resize(Paint(256, 256, (x, _) => (byte)(x % 2 * 255)), 256, 256, 26, 26);
+        Assert.All(small.Where((_, i) => i % 4 != 3), p => Assert.InRange(p, 115, 140));
+    }
+
+    [Fact]
+    public void ColorNeverExceedsAlpha()
+    {
+        byte[] pixels = Paint(64, 64, (x, y) => (byte)((x / 8 + y / 8) % 2 * 255));
+        for (int i = 3; i < pixels.Length; i += 4) pixels[i] = (byte)(i / 4 % 64 < 32 ? 0 : 255);
+        Resampler.Premultiply(pixels);
+        byte[] small = Resampler.Resize(pixels, 64, 64, 15, 15);
+        for (int i = 0; i < small.Length; i += 4) Assert.True(Math.Max(small[i], Math.Max(small[i + 1], small[i + 2])) <= small[i + 3]);
     }
 }

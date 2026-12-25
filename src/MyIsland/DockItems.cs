@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
-using System.Windows.Media;
 
 namespace MyIsland;
 
@@ -14,7 +13,7 @@ public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChan
     private static readonly SemaphoreSlim OneAtATime = new(1);
 
     private IReadOnlyList<AppWindow> _windows = [];
-    private ImageSource? _icon;
+    private TilePicture? _icon;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -23,7 +22,7 @@ public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChan
     public string Arguments { get; init; } = "";
 
     /// <summary>null khi còn đang nạp.</summary>
-    public ImageSource? Icon
+    public TilePicture? Icon
     {
         get => _icon;
         private set
@@ -44,7 +43,7 @@ public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChan
             {
                 for (int attempt = 1; attempt <= 3; attempt++)
                 {
-                    ImageSource? icon = await Native.RunOnStaThread(() => TileArt.ForApp(App));
+                    TilePicture? icon = await Native.RunOnStaThread(() => TileArt.ForApp(App));
                     Icon = icon ?? TileArt.Unknown();
                     if (icon is not null) return;
                     await Task.Delay(700 * attempt);
