@@ -53,6 +53,11 @@ public sealed class DockTile : Button
         set => _dot.Visibility = value ? Visibility.Visible : Visibility.Hidden;
     }
 
+    public Brush DotColor
+    {
+        set => _dot.Fill = value;
+    }
+
     public void Bounce()
     {
         var hop = new DoubleAnimation(0, -24, TimeSpan.FromMilliseconds(300))

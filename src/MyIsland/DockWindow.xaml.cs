@@ -50,6 +50,7 @@ public partial class DockWindow : Window
     private bool _covered;
     private bool _called;
     private bool _tucked;
+    private bool _light;
     private int _edgeTicks;
     private int _awayTicks;
 
@@ -59,14 +60,14 @@ public partial class DockWindow : Window
         _panel = panel;
         _glass = new GlassBackdrop(Glass) { VisibleInCaptures = panel.VisibleInCaptures };
 
-        _start = Tool("Menu Start", TileArt.Glyph("\uE71D", "#9DB2D6", "#4A5C80"), _ => Native.PressWindowsKey());
+        _start = Tool("Menu Start", TileArt.Launcher(), _ => Native.PressWindowsKey());
         _search = Tool("Tìm kiếm", TileArt.Glyph("\uE721", "#6CD0FF", "#2A7DF0"), t => _panel.Toggle(PanelTab.Search, CenterOf(t)));
         _calendar = Tool("Lịch", TileArt.Calendar(DateTime.Now), t => _panel.Toggle(PanelTab.Calendar, CenterOf(t)));
         _clock = Tool("Đồng hồ", TileArt.Clock(DateTime.Now), t => _panel.Toggle(PanelTab.Widgets, CenterOf(t)));
         _notes = Tool("Ghi chú", TileArt.Glyph("\uE70B", "#FFE071", "#F2AE00"), t => _panel.Toggle(PanelTab.Notes, CenterOf(t)));
         _music = Tool("Nhạc", MusicIcon(), t => _panel.Toggle(PanelTab.Music, CenterOf(t)));
         _controls = Tool("Điều khiển", TileArt.Glyph("\uE9E9", "#B9BEC7", "#6F757F"), t => _panel.Toggle(PanelTab.Controls, CenterOf(t)));
-        _trash = Tool("Thùng rác", TileArt.Trash(), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
+        _trash = Tool("Thùng rác", TileArt.Trash(onLight: false), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
         _trash.DragOver += OnTrashDragOver;
         _trash.Drop += OnTrashDrop;
         foreach (DockTile tool in (DockTile[])[_start, _search, _calendar, _clock, _notes, _music, _controls])
@@ -75,6 +76,7 @@ public partial class DockWindow : Window
             tool.Drop += OnToolDrop;
         }
 
+        _glass.LightChanged += UseColorsFor;
         _panel.NowPlayingChanged += UpdateMusic;
         _dock.Items.CollectionChanged += (_, _) => ArrangeTiles();
         ArrangeTiles();
@@ -177,14 +179,31 @@ public partial class DockWindow : Window
         order.AddRange([Separator(), _trash]);
 
         Strip.Children.Clear();
-        foreach (UIElement element in order) Strip.Children.Add(element);
+        foreach (UIElement element in order)
+        {
+            Colour(element);
+            Strip.Children.Add(element);
+        }
         FitIcons();
     }
 
-    private static Border Separator() => new()
+    private static Border Separator() => new() { Width = 1, Margin = new Thickness(7, 6, 7, 12) };
+
+    // Nền phía sau sáng thì dùng nét tối, để thanh dock, chấm và thùng rác vẫn nổi rõ.
+    private void UseColorsFor(bool light)
     {
-        Width = 1, Margin = new Thickness(7, 6, 7, 12), Background = new SolidColorBrush(Color.FromArgb(0x59, 255, 255, 255)),
-    };
+        _light = light;
+        Shade.Background = new SolidColorBrush(light ? Color.FromArgb(0x2E, 0x50, 0x50, 0x5C) : Color.FromArgb(0x1A, 0, 0, 0));
+        Edge.BorderBrush = new SolidColorBrush(light ? Color.FromArgb(0x38, 0, 0, 0) : Color.FromArgb(0x59, 255, 255, 255));
+        _trash.Icon = TileArt.Trash(light);
+        foreach (UIElement child in Strip.Children) Colour(child);
+    }
+
+    private void Colour(UIElement child)
+    {
+        if (child is DockTile tile) tile.DotColor = _light ? new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x40)) : Brushes.White;
+        if (child is Border line) line.Background = new SolidColorBrush(_light ? Color.FromArgb(0x40, 0, 0, 0) : Color.FromArgb(0x59, 255, 255, 255));
+    }
 
     // Nhiều app quá thì thu nhỏ icon cho vừa màn hình.
     private void FitIcons()
@@ -348,7 +367,7 @@ public partial class DockWindow : Window
     private void OnRendering(object? sender, EventArgs e)
     {
         double width = Strip.ActualWidth, rest = Strip.RestWidth;
-        double? raw = _dragPointer ?? (_pointerInside && !_menuOpen ? Mouse.GetPosition(Strip).X : null);
+        double? raw = _dragPointer ?? (_pointerInside && !_menuOpen && !_panel.IsVisible ? Mouse.GetPosition(Strip).X : null);
         // Quy vị trí chuột về lúc chưa phóng to, để icon dưới chuột không trôi đi khi dock nở ra.
         double? pointer = raw is { } x && width > 0 ? x / width * rest : null;
 
@@ -489,6 +508,11 @@ public partial class DockWindow : Window
         menu.Items.Add(new Separator());
         AddCommand(menu, _panel.VisibleInCaptures ? "Ẩn dock khỏi ảnh chụp màn hình" : "Hiện dock trong ảnh chụp màn hình",
             () => _app.SetVisibleInCaptures(!_panel.VisibleInCaptures));
+        if (Installer.IsRunningInstalled)
+        {
+            AddCommand(menu, Installer.StartsWithWindows ? "Không khởi động cùng Windows" : "Khởi động cùng Windows",
+                () => Installer.StartsWithWindows = !Installer.StartsWithWindows);
+        }
         AddCommand(menu, "Kiểm tra bản mới", () => _ = _app.CheckForUpdateNowAsync());
         AddCommand(menu, "Tắt dock, dùng lại taskbar Windows", () => _app.SetDock(false));
         if (Installer.IsRunningInstalled) AddCommand(menu, "Gỡ cài đặt...", _app.Uninstall);

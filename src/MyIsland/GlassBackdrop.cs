@@ -25,6 +25,7 @@ public sealed class GlassBackdrop
     private bool _busy;
     private bool _visibleInCaptures;
     private bool _fast;
+    private bool _isLight;
 
     public GlassBackdrop(Border surface)
     {
@@ -48,6 +49,9 @@ public sealed class GlassBackdrop
             UpdateInterval();
         }
     }
+
+    /// <summary>Nền phía sau vừa chuyển sang sáng (true) hoặc tối (false).</summary>
+    public event Action<bool>? LightChanged;
 
     public void Start(IntPtr hwnd)
     {
@@ -109,6 +113,14 @@ public sealed class GlassBackdrop
 
         Blur.Apply(pixels, width, height, 2);
         Blur.Saturate(pixels, 1.35);
+        // Hai ngưỡng khác nhau để không đổi qua đổi lại khi độ sáng ở lưng chừng.
+        double brightness = Blur.Brightness(pixels);
+        bool light = _isLight ? brightness > 0.6 : brightness > 0.72;
+        if (light != _isLight)
+        {
+            _isLight = light;
+            LightChanged?.Invoke(light);
+        }
         BitmapSource image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
         image.Freeze();
         _brush.ImageSource = image;

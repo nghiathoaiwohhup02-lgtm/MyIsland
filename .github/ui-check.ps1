@@ -186,7 +186,7 @@ Try-Check 'dock menu quits the app' {
   -not (Get-Process -Id $notepad.Id -ErrorAction SilentlyContinue)
 }
 Try-Check 'dock launches an app' {
-  Click-Tile 'File Explorer'; Shot 'launching'
+  Click-Tile 'File Explorer'
   $found = $false
   for ($i = 0; $i -lt 20 -and -not $found; $i++) { Start-Sleep -Milliseconds 500; $found = [U]::FindClass('CabinetWClass') -ne [IntPtr]::Zero }
   (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; $found

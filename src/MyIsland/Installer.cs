@@ -10,6 +10,8 @@ public static class Installer
 {
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\MyIsland";
 
+    private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
     private static readonly string LocalData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static readonly string InstallFolder = Path.Combine(LocalData, "Programs", "MyIsland");
     private static readonly string InstalledExe = Path.Combine(InstallFolder, "MyIsland.exe");
@@ -20,6 +22,22 @@ public static class Installer
 
     public static bool IsRunningInstalled =>
         string.Equals(Environment.ProcessPath, InstalledExe, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Tự mở khi đăng nhập Windows. Chỉ dùng cho bản đã cài.</summary>
+    public static bool StartsWithWindows
+    {
+        get
+        {
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(StartupKey);
+            return key?.GetValue("MyIsland") is not null;
+        }
+        set
+        {
+            using RegistryKey key = Registry.CurrentUser.CreateSubKey(StartupKey);
+            if (value) key.SetValue("MyIsland", $"\"{InstalledExe}\"");
+            else key.DeleteValue("MyIsland", throwOnMissingValue: false);
+        }
+    }
 
     // Chạy bằng "dotnet run" thì có file .dll nằm cạnh; khi đó không cài đặt gì.
     private static bool IsDevelopmentBuild => File.Exists(Path.Combine(AppContext.BaseDirectory, "MyIsland.dll"));
@@ -83,6 +101,7 @@ public static class Installer
     public static void Uninstall(bool deleteData)
     {
         File.Delete(Shortcut);
+        StartsWithWindows = false;
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
         DeleteFolder(Path.Combine(LocalData, "MyIsland"));
         if (deleteData) DeleteFolder(Storage.Folder);

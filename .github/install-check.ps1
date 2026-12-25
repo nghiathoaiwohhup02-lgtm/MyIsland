@@ -67,11 +67,14 @@ Set-Content "$data\settings.json" '{ "UseDock": true }'
 Start-Process $installed
 Check 'dock hides the taskbar' (Wait-Until 20 { -not [T]::Taskbar() })
 Start-Sleep 2
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+Set-ItemProperty $run MyIsland $installed # Như khi người dùng bật khởi động cùng Windows
 cmd /c (Get-ItemProperty $key).QuietUninstallString
 Check 'uninstall removes the program' (Wait-Until 40 { -not (Test-Path (Split-Path $installed)) })
 Check 'uninstall brings the taskbar back' ([T]::Taskbar())
 Check 'uninstall stops the app' (-not (Get-Process MyIsland -ErrorAction SilentlyContinue))
 Check 'uninstall removes shortcut and entry' (-not (Test-Path $shortcut) -and -not (Test-Path $key))
+Check 'uninstall removes the startup entry' (-not (Get-ItemProperty $run).MyIsland)
 Check 'uninstall leaves no cache' (-not (Test-Path "$env:TEMP\.net\MyIsland") -and -not (Test-Path "$env:LOCALAPPDATA\MyIsland"))
 Check 'quiet uninstall keeps notes' (Test-Path "$data\notes.txt")
 

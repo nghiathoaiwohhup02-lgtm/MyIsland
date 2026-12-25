@@ -26,8 +26,8 @@ public static class TileArt
     private static readonly (string App, string Glyph, string Top, string Bottom)[] Known =
     [
         ("explorer.exe", "\uE8B7", "#63C1FF", "#1670E8"),
-        ("notepad.exe", "\uE70B", "#FFE071", "#F2AE00"),
-        ("Microsoft.WindowsNotepad", "\uE70B", "#FFE071", "#F2AE00"),
+        ("notepad.exe", "\uE8A5", "#7ADCF5", "#2A86C8"),
+        ("Microsoft.WindowsNotepad", "\uE8A5", "#7ADCF5", "#2A86C8"),
         ("calc.exe", "\uE8EF", "#6B6B73", "#2B2B30"),
         ("Microsoft.WindowsCalculator", "\uE8EF", "#6B6B73", "#2B2B30"),
         ("windows.immersivecontrolpanel", "\uE713", "#B9BEC7", "#6F757F"),
@@ -100,10 +100,24 @@ public static class TileArt
             center.X + Math.Sin(degrees * Math.PI / 180) * length, center.Y - Math.Cos(degrees * Math.PI / 180) * length);
     });
 
-    public static ImageSource Trash() => Render(dc =>
+    public static ImageSource Trash(bool onLight) => Render(dc =>
     {
-        DrawTile(dc, Gradient("#73FFFFFF", "#40FFFFFF"));
-        DrawCentered(dc, "\uE74D", Glyphs, Size * 0.46, Brushes.White, Tile.Top + Tile.Height / 2);
+        DrawTile(dc, onLight ? Gradient("#FFFFFF", "#D9D9E0") : Gradient("#73FFFFFF", "#40FFFFFF"));
+        Brush ink = onLight ? new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x74)) : Brushes.White;
+        DrawCentered(dc, "\uE74D", Glyphs, Size * 0.46, ink, Tile.Top + Tile.Height / 2);
+    });
+
+    /// <summary>Lưới ô nhỏ nhiều màu, cho nút mở menu Start.</summary>
+    public static ImageSource Launcher() => Render(dc =>
+    {
+        DrawTile(dc, Gradient("#E9ECF2", "#B4BAC6"));
+        string[] colors = ["#FF5F57", "#FF9F0A", "#FFD60A", "#30D158", "#40C8E0", "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F"];
+        double cell = Tile.Width * 0.2, gap = Tile.Width * 0.07, start = (Size - cell * 3 - gap * 2) / 2;
+        for (int i = 0; i < colors.Length; i++)
+        {
+            var spot = new Rect(start + i % 3 * (cell + gap), start + i / 3 * (cell + gap), cell, cell);
+            dc.DrawRoundedRectangle(new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])), null, spot, 7, 7);
+        }
     });
 
     /// <summary>Icon có chấm đỏ báo số ở góc.</summary>

@@ -26,6 +26,14 @@ public static class Blur
         }
     }
 
+    /// <summary>Độ sáng trung bình, 0 (đen) tới 1 (trắng).</summary>
+    public static double Brightness(byte[] pixels)
+    {
+        double sum = 0;
+        for (int i = 0; i < pixels.Length; i += 4) sum += pixels[i] * 0.114 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.299;
+        return sum / (pixels.Length / 4) / 255;
+    }
+
     private static void BlurLines(byte[] source, byte[] target, int length, int lines, int step, int lineStep, int radius)
     {
         int window = radius * 2 + 1;

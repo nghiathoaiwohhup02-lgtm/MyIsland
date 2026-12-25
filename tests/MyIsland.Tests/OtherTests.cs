@@ -28,6 +28,13 @@ public class BlurTests
     }
 
     [Fact]
+    public void MeasuresBrightness()
+    {
+        Assert.Equal(1, Blur.Brightness(Enumerable.Repeat((byte)255, 16).ToArray()), 3);
+        Assert.Equal(0, Blur.Brightness(new byte[16]), 3);
+    }
+
+    [Fact]
     public void SpreadsASharpEdge()
     {
         byte[] pixels = new byte[10 * 4 * 4];
