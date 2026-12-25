@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,29 +10,28 @@ using System.Windows.Threading;
 
 namespace MyIsland;
 
+/// <summary>Giờ, pin, âm thanh, độ sáng và bốn nút hay dùng nhất.</summary>
 public partial class ControlsView : UserControl
 {
-    private const string TrayTarget = "";
-    private static readonly (string Glyph, string Name, string Target)[] Shortcuts =
-    [
-        ("\uE722", "Chụp màn hình", "ms-screenclip:"),
-        ("\uE701", "Wi-Fi", "ms-availablenetworks:"),
-        ("\uE702", "Bluetooth", "ms-settings:bluetooth"),
-        ("\uE7F5", "Loa và micro", "ms-settings:sound"),
-        ("\uE793", "Ánh sáng ban đêm", "ms-settings:nightlight"),
-        ("\uE7F4", "Màn hình", "ms-settings:display"),
-        ("\uE9D9", "Task Manager", "taskmgr.exe"),
-        ("\uE713", "Cài đặt", "ms-settings:"),
-        ("\uE70E", "Khay hệ thống", TrayTarget),
-    ];
+    private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
     private readonly DispatcherTimer _brightnessTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    private readonly TextBlock _networkGlyph;
+    private readonly TextBlock _networkText;
     private bool _updating;
 
     public ControlsView()
     {
         InitializeComponent();
-        foreach (var (glyph, name, target) in Shortcuts) Tiles.Children.Add(CreateTile(glyph, name, target));
+        (_networkGlyph, _networkText) = AddTile("\uE701", "Mạng", () => Open("ms-availablenetworks:"));
+        AddTile("\uE702", "Bluetooth", () => Open("ms-settings:bluetooth"));
+        AddTile("\uE722", "Chụp màn hình", () => Open("ms-screenclip:"));
+        AddTile("\uE70E", "Khay hệ thống", () =>
+        {
+            Opened?.Invoke();
+            TrayRequested?.Invoke();
+        });
+        ShowBrightness(null);
         _brightnessTimer.Tick += async (_, _) =>
         {
             _brightnessTimer.Stop();
@@ -38,26 +39,50 @@ public partial class ControlsView : UserControl
         };
         IsVisibleChanged += async (_, _) =>
         {
-            if (IsVisible) await LoadBrightnessAsync();
+            if (!IsVisible) return;
+            Refresh();
+            await Task.WhenAll(LoadBrightnessAsync(), LoadNetworkAsync());
         };
     }
 
-    /// <summary>Đã mở một công cụ, đảo nên đóng lại.</summary>
+    /// <summary>Đã mở một công cụ, bảng nên đóng lại.</summary>
     public event Action? Opened;
     public event Action? TrayRequested;
 
-    public void UpdateVolume((float Level, bool Muted)? volume)
+    /// <summary>Cập nhật giờ, pin và âm lượng; gọi đều đặn khi bảng đang mở.</summary>
+    public void Refresh()
+    {
+        DateTime now = DateTime.Now;
+        TimeText.Text = now.ToString("HH:mm");
+        string date = now.ToString("dddd, d/M", Vietnamese);
+        DateText.Text = char.ToUpper(date[0], Vietnamese) + date[1..];
+
+        var power = System.Windows.Forms.SystemInformation.PowerStatus;
+        bool hasBattery = power.BatteryChargeStatus is not (System.Windows.Forms.BatteryChargeStatus.NoSystemBattery
+            or System.Windows.Forms.BatteryChargeStatus.Unknown);
+        bool charging = power.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
+        BatteryText.Text = hasBattery ? $"Pin {Math.Round(power.BatteryLifePercent * 100)}%{(charging ? ", đang cắm sạc" : "")}" : "";
+
+        UpdateVolume(AudioVolume.Get());
+    }
+
+    private void UpdateVolume((float Level, bool Muted)? volume)
     {
         VolumeSlider.IsEnabled = MuteButton.IsEnabled = volume is not null;
         MuteButton.Content = VolumeGlyph(volume);
-        VolumeText.Text = volume is { } v ? $"{Math.Round(v.Level * 100)}%" : "Không có";
+        VolumeText.Text = volume switch
+        {
+            null => "Không có loa",
+            { Muted: true } => "Đang tắt tiếng",
+            { } v => $"{Math.Round(v.Level * 100)}%",
+        };
         if (volume is null || (VolumeSlider.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed)) return;
         _updating = true;
         VolumeSlider.Value = volume.Value.Level * 100;
         _updating = false;
     }
 
-    public static string VolumeGlyph((float Level, bool Muted)? volume) => volume switch
+    private static string VolumeGlyph((float Level, bool Muted)? volume) => volume switch
     {
         null or { Muted: true } or { Level: <= 0 } => "\uE74F",
         { Level: < 0.34f } => "\uE993",
@@ -65,45 +90,68 @@ public partial class ControlsView : UserControl
         _ => "\uE995",
     };
 
-    private Button CreateTile(string glyph, string name, string target)
+    private (TextBlock Glyph, TextBlock Label) AddTile(string glyph, string name, Action clicked)
     {
-        var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(new TextBlock
+        var icon = new TextBlock
         {
-            Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 15,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
-        });
-        content.Children.Add(new TextBlock { Text = name });
-        var tile = new Button { Style = (Style)FindResource("TileButton"), Content = content };
-        tile.Click += (_, _) => Open(name, target);
-        return tile;
+            Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        var label = new TextBlock
+        {
+            Text = name, FontSize = 12, Margin = new Thickness(0, 7, 0, 0), TextAlignment = TextAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var tile = new Button
+        {
+            Style = (Style)FindResource("TileButton"), Margin = new Thickness(5, 0, 5, 0), Height = 72,
+            Content = new StackPanel { Children = { icon, label } },
+        };
+        tile.Click += (_, _) => clicked();
+        Tiles.Children.Add(tile);
+        return (icon, label);
     }
 
-    private void Open(string name, string target)
+    private void OnOpen(object sender, RoutedEventArgs e) => Open((string)((Button)sender).Tag);
+
+    private void Open(string target)
     {
         try
         {
-            Opened?.Invoke(); // Đóng trước để đảo không che công cụ chụp màn hình.
-            if (target == TrayTarget)
-            {
-                TrayRequested?.Invoke();
-                return;
-            }
+            Opened?.Invoke(); // Đóng trước để bảng không che công cụ chụp màn hình.
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
         }
         catch (Win32Exception ex)
         {
             Storage.Log(ex);
-            StatusText.Text = $"Không mở được {name}: {ex.Message}";
+            StatusText.Text = $"Không mở được: {ex.Message}";
         }
     }
 
-    private async Task LoadBrightnessAsync()
+    private async Task LoadNetworkAsync()
     {
-        int? level = await Brightness.GetAsync();
-        BrightnessSlider.IsEnabled = level is not null;
-        BrightnessText.Text = level is null ? "Màn hình không cho chỉnh" : $"{level}%";
+        // Hỏi mạng có thể mất vài trăm mili giây khi đang có VPN.
+        NetworkInterfaceType? kind = await Task.Run(() => NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.GetIPProperties().GatewayAddresses.Count > 0)
+            .OrderByDescending(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211)
+            .Select(n => (NetworkInterfaceType?)n.NetworkInterfaceType).FirstOrDefault());
+        (_networkGlyph.Text, _networkText.Text) = kind switch
+        {
+            null => ("\uEB55", "Không có mạng"),
+            NetworkInterfaceType.Wireless80211 => ("\uE701", "Wi-Fi: đã kết nối"),
+            _ => ("\uE839", "Mạng dây"),
+        };
+    }
+
+    private async Task LoadBrightnessAsync() => ShowBrightness(await Brightness.GetAsync());
+
+    // Màn hình không cho chỉnh thì bỏ hẳn phần độ sáng, nhường chỗ cho âm thanh.
+    private void ShowBrightness(int? level)
+    {
+        BrightnessCard.Visibility = level is null ? Visibility.Collapsed : Visibility.Visible;
+        Gap.Width = new GridLength(level is null ? 0 : 10);
+        BrightnessColumn.Width = level is null ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         if (level is null) return;
+        BrightnessText.Text = $"{level}%";
         _updating = true;
         BrightnessSlider.Value = level.Value;
         _updating = false;

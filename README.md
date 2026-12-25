@@ -29,7 +29,7 @@ Bấm Điều khiển trên dock để mở, bấm lại, bấm ra ngoài hoặc
 | --- | --- |
 | Việc | Thêm việc bằng câu tự nhiên, ví dụ `gọi mẹ 6h tối mai`; việc trễ hạn có màu đỏ |
 | Lịch | Lịch tháng và lời nhắc theo ngày |
-| Điều khiển | Âm lượng, độ sáng, chụp màn hình và lối tắt tới cài đặt Windows |
+| Điều khiển | Giờ, pin, âm thanh, độ sáng (tự ẩn khi màn hình không cho chỉnh), mạng, Bluetooth, chụp màn hình, khay hệ thống |
 | Tiện ích | Thời tiết, hẹn giờ, dung lượng ổ đĩa |
 
 **Ảnh chụp màn hình:** để vẽ nền kính mờ, app phải chụp vùng màn hình phía sau nó (ảnh chỉ nằm trong bộ nhớ). Vì vậy mặc định

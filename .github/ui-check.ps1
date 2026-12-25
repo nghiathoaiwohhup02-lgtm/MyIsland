@@ -173,7 +173,7 @@ Try-Check 'icons grow under the pointer' {
   $far = (Tile 'Menu Start').Current.BoundingRectangle.Width; $big = (Tile 'Điều khiển*').Current.BoundingRectangle.Width
   Write-Host "INFO icon $far -> $big"; $big -gt $far * 1.4
 }
-Try-Check 'controls open above the dock' { Click-Tile 'Điều khiển*'; Start-Sleep 1; Shot 'controls'; (Is-Open) -and [bool](Element 'BrightnessSlider') }
+Try-Check 'controls open above the dock' { Click-Tile 'Điều khiển*'; Start-Sleep 1; Shot 'controls'; (Is-Open) -and [bool](Element 'VolumeSlider') -and (Element 'TimeText').Current.Name -match '^\d\d:\d\d$' }
 Try-Check 'clicking the same icon closes it' { Click-Tile 'Điều khiển*'; -not (Is-Open) }
 Try-Check 'Esc closes the panel' { Click-Tile 'Điều khiển*'; $open = Is-Open; Key '{ESC}'; $open -and -not (Is-Open) }
 Try-Check 'clicking elsewhere closes the panel' {

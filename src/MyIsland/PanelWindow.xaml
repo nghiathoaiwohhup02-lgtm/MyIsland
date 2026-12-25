@@ -21,9 +21,9 @@
             <DockPanel Width="620" Height="302">
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <RadioButton x:Name="TasksTab" Style="{StaticResource TabButton}" Tag="&#xE9D5;" Content="Việc" Checked="OnTabChecked" />
-                        <RadioButton x:Name="CalendarTab" Style="{StaticResource TabButton}" Tag="&#xE787;" Content="Lịch" Checked="OnTabChecked" />
                         <RadioButton x:Name="ControlsTab" Style="{StaticResource TabButton}" Tag="&#xE9E9;" Content="Điều khiển" Checked="OnTabChecked" />
+                        <RadioButton x:Name="CalendarTab" Style="{StaticResource TabButton}" Tag="&#xE787;" Content="Lịch" Checked="OnTabChecked" />
+                        <RadioButton x:Name="TasksTab" Style="{StaticResource TabButton}" Tag="&#xE9D5;" Content="Việc" Checked="OnTabChecked" />
                         <RadioButton x:Name="WidgetsTab" Style="{StaticResource TabButton}" Tag="&#xE9CA;" Content="Tiện ích" Checked="OnTabChecked" />
                     </StackPanel>
                     <Button x:Name="UpdateButton" Style="{StaticResource PlainButton}" Background="#FF2F7DE1" FontSize="12"

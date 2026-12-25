@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace MyIsland;
 
-public enum PanelTab { Tasks, Calendar, Controls, Widgets }
+public enum PanelTab { Controls, Calendar, Tasks, Widgets }
 
 /// <summary>Bảng kính mờ bung lên phía trên dock. Bấm ra ngoài hoặc nhấn Esc là đóng.</summary>
 public partial class PanelWindow : Window
@@ -37,7 +37,7 @@ public partial class PanelWindow : Window
         // Thứ tự phải khớp với PanelTab.
         _tabs =
         [
-            (TasksTab, Tasks), (CalendarTab, Calendar), (ControlsTab, Controls), (WidgetsTab, Widgets),
+            (ControlsTab, Controls), (CalendarTab, Calendar), (TasksTab, Tasks), (WidgetsTab, Widgets),
         ];
 
         _glass = new GlassBackdrop(Glass, blur: 5) { VisibleInCaptures = _settings.VisibleInCaptures };
@@ -258,7 +258,7 @@ public partial class PanelWindow : Window
         foreach (TaskItem task in _tasks.TakeDueReminders()) Notify("\uEA8F", task.Text);
         if (!_isOpen) return;
 
-        Controls.UpdateVolume(AudioVolume.Get());
+        Controls.Refresh();
         // Windows không cho bảng nhận bàn phím thì sẽ không có tín hiệu bấm ra ngoài; tự đóng khi chuột rời đi.
         if (HasKeyboard || IsMouseNear()) _lastInUse = DateTime.UtcNow;
         else if (DateTime.UtcNow - _lastInUse > TimeSpan.FromSeconds(1.5)) ClosePanel();
