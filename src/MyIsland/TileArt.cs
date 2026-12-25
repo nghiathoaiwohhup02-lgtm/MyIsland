@@ -15,7 +15,6 @@ public sealed class TilePicture(Action<TileCanvas> paint)
     public ImageSource Draw(int pixels)
     {
         var visual = new DrawingVisual();
-        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         using (DrawingContext dc = visual.RenderOpen()) paint(new TileCanvas(dc, pixels));
         var bitmap = new RenderTargetBitmap(pixels, pixels, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
@@ -106,11 +105,11 @@ public static class TileArt
     public static TilePicture Start()
     {
         if (LoadCustom(StartKey) is not { } photo) return Launcher();
+        Pixels square = Pixels.From(photo).CenterSquare();
         return new TilePicture(canvas =>
         {
-            var fill = new ImageBrush(photo) { Stretch = Stretch.UniformToFill };
-            RenderOptions.SetBitmapScalingMode(fill, BitmapScalingMode.HighQuality);
-            DrawTile(canvas, fill);
+            DrawTile(canvas, Gradient("#FFFFFF", "#ECECF0"));
+            FillTile(canvas, square, overlap: 0);
             DrawGlassEdge(canvas);
         });
     }
@@ -183,14 +182,10 @@ public static class TileArt
     // Icon vốn đã là ô vuông đầy đặn thì phủ kín khuôn; icon có hình riêng thì đặt trên nền sáng.
     private static TilePicture? FromImage(BitmapSource image)
     {
-        var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
-        int width = bgra.PixelWidth, height = bgra.PixelHeight;
-        byte[] pixels = new byte[width * height * 4];
-        bgra.CopyPixels(pixels, width * 4, 0);
-        IconShape shape = IconShape.Measure(pixels, width, height);
+        Pixels all = Pixels.From(image);
+        IconShape shape = all.Measure();
         if (shape.IsEmpty) return null;
-        var cropped = new CroppedBitmap(bgra, new Int32Rect(shape.Left, shape.Top, shape.Width, shape.Height));
-        cropped.Freeze();
+        Pixels picture = all.Crop(shape.Left, shape.Top, shape.Width, shape.Height);
 
         return new TilePicture(canvas =>
         {
@@ -198,18 +193,24 @@ public static class TileArt
             DrawTile(canvas, Gradient("#FFFFFF", "#ECECF0"));
             if (shape.FillsSquare)
             {
-                canvas.Context.PushClip(ShapeOf(tile));
-                tile.Inflate(tile.Width * 0.012, tile.Width * 0.012); // Che mép bo góc sẵn có của icon.
-                canvas.Context.DrawImage(cropped, tile);
-                canvas.Context.Pop();
+                FillTile(canvas, picture, overlap: Math.Max(1, (int)Math.Round(tile.Width * 0.012))); // Che mép bo góc sẵn có của icon.
             }
             else
             {
                 var (x, y, w, h) = TileGrid.ContentOf((int)tile.Width, shape.Width, shape.Height);
-                canvas.Context.DrawImage(cropped, new Rect(tile.Left + x, tile.Top + y, w, h));
+                canvas.Context.DrawImage(picture.Resize(w, h), new Rect(tile.Left + x, tile.Top + y, w, h));
             }
             DrawGlassEdge(canvas);
         });
+    }
+
+    private static void FillTile(TileCanvas canvas, Pixels picture, int overlap)
+    {
+        Rect area = canvas.Tile;
+        area.Inflate(overlap, overlap);
+        canvas.Context.PushClip(ShapeOf(canvas.Tile));
+        canvas.Context.DrawImage(picture.Resize((int)area.Width, (int)area.Height), area);
+        canvas.Context.Pop();
     }
 
     private static void DrawTile(TileCanvas canvas, Brush fill)

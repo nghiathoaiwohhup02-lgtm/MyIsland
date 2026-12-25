@@ -72,15 +72,49 @@ public static class PictureReader
         double scale = (double)maxSize / Math.Max(image.PixelWidth, image.PixelHeight);
         if (scale >= 1) return image;
         int width = Math.Max(1, (int)Math.Round(image.PixelWidth * scale)), height = Math.Max(1, (int)Math.Round(image.PixelHeight * scale));
-        var visual = new DrawingVisual();
-        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
-        using (DrawingContext dc = visual.RenderOpen()) dc.DrawImage(image, new System.Windows.Rect(0, 0, width, height));
-        var smaller = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        smaller.Render(visual);
-        smaller.Freeze();
-        return smaller;
+        return Pixels.From(image).Resize(width, height);
     }
 
     private static bool IsDecodeError(Exception ex) => ex is NotSupportedException or FileFormatException or IOException
         or ArgumentException or OverflowException or InvalidOperationException or COMException;
+}
+
+/// <summary>Điểm ảnh của một hình, đọc ra sẵn để đổi cỡ nhiều lần.</summary>
+public sealed class Pixels(byte[] data, int width, int height)
+{
+    public int Width { get; } = width;
+    public int Height { get; } = height;
+
+    public static Pixels From(BitmapSource image)
+    {
+        var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var data = new byte[bgra.PixelWidth * bgra.PixelHeight * 4];
+        bgra.CopyPixels(data, bgra.PixelWidth * 4, 0);
+        Resampler.Premultiply(data);
+        return new Pixels(data, bgra.PixelWidth, bgra.PixelHeight);
+    }
+
+    public IconShape Measure() => IconShape.Measure(data, Width, Height);
+
+    public Pixels Crop(int left, int top, int width, int height)
+    {
+        var part = new byte[width * height * 4];
+        for (int y = 0; y < height; y++) Array.Copy(data, ((top + y) * Width + left) * 4, part, y * width * 4, width * 4);
+        return new Pixels(part, width, height);
+    }
+
+    /// <summary>Phần hình vuông ở giữa.</summary>
+    public Pixels CenterSquare()
+    {
+        int side = Math.Min(Width, Height);
+        return Crop((Width - side) / 2, (Height - side) / 2, side, side);
+    }
+
+    public BitmapSource Resize(int width, int height)
+    {
+        byte[] resized = width == Width && height == Height ? data : Resampler.Resize(data, Width, Height, width, height);
+        BitmapSource image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, resized, width * 4);
+        image.Freeze();
+        return image;
+    }
 }

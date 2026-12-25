@@ -19,6 +19,7 @@
     <Compile Include="../../src/MyIsland/LiquidGlass.cs" Link="App/LiquidGlass.cs" />
     <Compile Include="../../src/MyIsland/QuickDate.cs" Link="App/QuickDate.cs" />
     <Compile Include="../../src/MyIsland/ReleaseInfo.cs" Link="App/ReleaseInfo.cs" />
+    <Compile Include="../../src/MyIsland/Resampler.cs" Link="App/Resampler.cs" />
     <Compile Include="../../src/MyIsland/Storage.cs" Link="App/Storage.cs" />
     <Compile Include="../../src/MyIsland/TaskStore.cs" Link="App/TaskStore.cs" />
     <Using Include="Xunit" />
