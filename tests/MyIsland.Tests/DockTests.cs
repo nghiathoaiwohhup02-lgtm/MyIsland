@@ -73,3 +73,72 @@ public class IconShapeTests
         Assert.True(Measure((_, _) => false).IsEmpty);
     }
 }
+
+public class LiquidGlassTests
+{
+    private const int Margin = 6, Width = 40, Height = 20;
+
+    // Dải sáng dọc: giá trị tăng dần theo chiều ngang.
+    private static byte[] Ramp()
+    {
+        int w = Width + Margin * 2, h = Height + Margin * 2;
+        byte[] pixels = new byte[w * h * 4];
+        for (int i = 0; i < w * h; i++)
+            for (int c = 0; c < 4; c++) pixels[i * 4 + c] = (byte)(i % w * 4);
+        return pixels;
+    }
+
+    private static int Red(byte[] image, int x, int y) => image[(y * Width + x) * 4 + 2];
+
+    [Fact]
+    public void TheMiddleIsClearAndTheEdgeBends()
+    {
+        byte[] glass = LiquidGlass.Refract(Ramp(), Margin, Width, Height, radius: 6, band: 6, strength: 5);
+        Assert.Equal(Width * Height * 4, glass.Length);
+        Assert.Equal((20 + Margin) * 4, Red(glass, 20, 10));          // Giữa kính: đúng điểm phía sau.
+        Assert.True(Red(glass, 0, 10) < Margin * 4 - 8);              // Mép trái: lấy hình từ ngoài mép.
+        Assert.True(Red(glass, Width - 1, 10) > (Width - 1 + Margin) * 4 + 8);
+    }
+
+    [Fact]
+    public void FillsWhatLiesOutsideTheScreen()
+    {
+        byte[] pixels = new byte[4 * 4 * 4];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i / 16 < 3 ? 80 : 0); // Hàng cuối nằm ngoài màn hình.
+        LiquidGlass.FillOutside(pixels, 4, 4, 0, 0, 4, 3);
+        Assert.All(pixels, p => Assert.Equal(80, p));
+    }
+
+    [Fact]
+    public void AFlatBackgroundStaysFlat()
+    {
+        byte[] flat = Enumerable.Repeat((byte)90, (Width + Margin * 2) * (Height + Margin * 2) * 4).ToArray();
+        byte[] glass = LiquidGlass.Refract(flat, Margin, Width, Height, 6, 6, 5);
+        Assert.All(glass.Where((_, i) => i % 4 != 3), p => Assert.Equal(90, p));
+    }
+}
+
+public class AppPathTests
+{
+    [Theory]
+    [InlineData(@"C:\Users\a\Zalo\Zalo.exe", @"C:\Users\a\Zalo\Zalo-25.1.1\Zalo.exe", false, true)]
+    [InlineData(@"C:\Users\a\Zalo\Zalo-24.9\Zalo.exe", @"C:\Users\a\Zalo\Zalo-25.1\Zalo.exe", true, true)]
+    [InlineData(@"C:\Autodesk\Revit 2024\Revit.exe", @"C:\Autodesk\Revit 2025\Revit.exe", false, false)]
+    [InlineData(@"C:\Autodesk\Revit 2024\Revit.exe", @"c:\autodesk\revit 2024\revit.exe", false, true)]
+    [InlineData(@"C:\Tools\One\app.exe", @"C:\Tools\Two\app.exe", true, false)]
+    [InlineData(@"C:\Zalo\Zalo.exe", @"C:\Zalo\Update.exe", true, false)]
+    public void RecognisesTheSameApp(string pinned, string running, bool pinnedIsGone, bool same) =>
+        Assert.Equal(same, AppPath.IsSameApp(pinned, running, () => pinnedIsGone));
+}
+
+public class DockSizeTests
+{
+    [Theory]
+    [InlineData(1920, 1080, 0.75)]  // Màn hình phụ Full HD cạnh màn hình chính 2560 x 1600.
+    [InlineData(2560, 1600, 1)]
+    [InlineData(1080, 1920, 0.75)]  // Dựng dọc.
+    [InlineData(800, 600, 0.6)]
+    [InlineData(5120, 2880, 1.3)]
+    public void FollowsTheScreen(int width, int height, double ratio) =>
+        Assert.Equal(ratio, DockSize.RatioTo(width, height, 2560, 1600), 3);
+}

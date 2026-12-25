@@ -8,26 +8,27 @@ PixelPerch: chúng được vẽ từ phông icon của Windows và icon của c
 
 ## Dock
 
+- Kính kiểu Liquid Glass: trong, bẻ cong hình phía sau ở mép và có viền bắt sáng. Hiệu ứng được tự vẽ mô phỏng.
 - Icon phóng to dần theo chuột, nảy lên khi đang mở app, có chấm dưới app đang chạy.
+- Mỗi màn hình có một dock, to nhỏ theo tỉ lệ so với màn hình chính và chỉnh riêng được ở menu chuột phải; chuyển động chạy theo tần số quét (120, 144 Hz...).
 - App ghim lần đầu lấy theo taskbar. Kéo để sắp xếp, kéo hẳn ra ngoài để bỏ ghim, thả file lên app để mở bằng app đó.
 - Chuột phải vào app: chọn cửa sổ, mở cửa sổ mới, giữ trong dock, **Đổi icon...** bằng ảnh của bạn (png, ico, jpg), thoát.
-- Bên phải là Tìm kiếm, Lịch (hiện ngày hôm nay), Đồng hồ (giờ thật), Ghi chú, Nhạc (hiện bìa bài đang phát), Điều khiển và Thùng rác.
-- Có cửa sổ phóng to thì dock trượt xuống; chạm chuột vào mép dưới màn hình thì trượt lên.
+- Bên phải chỉ có Điều khiển (rê chuột vào thấy ngày giờ) và Thùng rác. Các bảng khác mở bằng tab trong bảng Điều khiển.
+- Dock luôn ẩn; chạm chuột vào mép dưới màn hình nào thì dock ở màn hình đó trượt lên. Đổi được ở menu chuột phải.
 - Chuột phải vào chỗ trống của dock: khay hệ thống, khởi động cùng Windows, kiểm tra bản mới, tắt dock, gỡ cài đặt.
 
 Dock ẩn taskbar Windows và cho cửa sổ phóng to dùng cả phần màn hình của nó, nhưng không đổi thiết lập nào được Windows lưu lại.
 Taskbar trở về như cũ khi tắt dock, thoát, gỡ app, hoặc khi app bị tắt đột ngột (nhờ một tiến trình canh).
-Hiện chỉ hỗ trợ màn hình chính.
 
 ## Các bảng
 
-Bấm icon trên dock để mở, bấm lại, bấm ra ngoài hoặc nhấn Esc để đóng.
+Bấm Điều khiển trên dock để mở, bấm lại, bấm ra ngoài hoặc nhấn Esc để đóng.
 
 | Tab | Chức năng |
 | --- | --- |
 | Nhạc | Tên bài, ảnh bìa, thanh tua, âm lượng, chuyển giữa các app đang phát, lời chạy theo nhạc (tắt sẵn) |
 | Tìm kiếm | Alt+Space: tìm ứng dụng, trang cài đặt, file; dán đường dẫn để mở |
-| Mở nhanh | Kéo file, thư mục hoặc liên kết web vào các icon bên phải dock; bấm để mở |
+| Mở nhanh | Kéo file, thư mục hoặc liên kết web vào icon Start hoặc Điều khiển trên dock; bấm để mở |
 | Ghi chú | Tự lưu khi gõ |
 | Việc | Thêm việc bằng câu tự nhiên, ví dụ `gọi mẹ 6h tối mai`; việc trễ hạn có màu đỏ |
 | Lịch | Lịch tháng và lời nhắc theo ngày |

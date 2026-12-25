@@ -18,7 +18,7 @@ public partial class ToastWindow : Window
     public ToastWindow()
     {
         InitializeComponent();
-        _glass = new GlassBackdrop(Glass);
+        _glass = new GlassBackdrop(Glass, blur: 4);
         _timer.Tick += (_, _) => HideNow();
     }
 

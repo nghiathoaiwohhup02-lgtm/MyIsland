@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace MyIsland;
 
 /// <summary>Một màn hình: vị trí theo pixel thật và độ phóng (1.0 = 100%).</summary>
-public readonly record struct ScreenInfo(Rectangle Bounds, Rectangle WorkArea, double Scale, bool IsPrimary)
+public readonly record struct ScreenInfo(string Name, Rectangle Bounds, Rectangle WorkArea, double Scale, bool IsPrimary)
 {
     public static List<ScreenInfo> All() => [.. System.Windows.Forms.Screen.AllScreens.Select(From)];
 
@@ -27,7 +27,7 @@ public readonly record struct ScreenInfo(Rectangle Bounds, Rectangle WorkArea, d
     {
         var middle = new POINT { X = screen.Bounds.Left + screen.Bounds.Width / 2, Y = screen.Bounds.Top + screen.Bounds.Height / 2 };
         double scale = GetDpiForMonitor(MonitorFromPoint(middle, 2), 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1;
-        return new ScreenInfo(screen.Bounds, screen.WorkingArea, scale, screen.Primary);
+        return new ScreenInfo(screen.DeviceName, screen.Bounds, screen.WorkingArea, scale, screen.Primary);
     }
 
     [StructLayout(LayoutKind.Sequential)]

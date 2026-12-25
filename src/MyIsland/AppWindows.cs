@@ -9,7 +9,13 @@ namespace MyIsland;
 /// <summary>Một ứng dụng: file .exe, hoặc mã ứng dụng nếu là app dạng gói (từ Store).</summary>
 public sealed record AppIdentity(string Target, bool IsPackaged)
 {
-    public ImageSource? LoadIcon() => Native.GetLargeIcon(IsPackaged ? @"shell:AppsFolder\" + Target : Target);
+    public ImageSource? LoadIcon() => IsPackaged
+        ? Native.GetLargeIcon(@"shell:AppsFolder\" + Target)
+        : Native.GetLargeIcon(Target) ?? Native.GetShellIcon(Target, isUrl: false);
+
+    /// <summary>App đang chạy <paramref name="running"/> có phải là app đã ghim này không.</summary>
+    public bool Covers(AppIdentity running) => Equals(running)
+        || (!IsPackaged && !running.IsPackaged && AppPath.IsSameApp(Target, running.Target, () => !File.Exists(Target)));
 
     public string LoadName()
     {

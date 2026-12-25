@@ -46,14 +46,13 @@ function Shot($name) {
   $w = [Math]::Min(900, $screen.Width); $h = 470
   $b = New-Object System.Drawing.Bitmap $w, $h
   $g = [System.Drawing.Graphics]::FromImage($b)
-  # Mỗi giây app ẩn khỏi ảnh chụp khoảng 50 ms để cập nhật nền, nên chụp tới khi hai ảnh liền nhau cùng nặng gần như nhau.
-  $best = $null
-  for ($try = 0; $try -lt 3; $try++) {
+  # Mỗi giây app ẩn khỏi ảnh chụp khoảng 50 ms để cập nhật nền, nên chụp ba lần và lấy ảnh có dung lượng ở giữa.
+  $shots = foreach ($try in 1..3) {
     $g.CopyFromScreen($mid - [int]($w / 2), $screen.Height - $h, 0, 0, $b.Size)
-    $m = New-Object System.IO.MemoryStream; $b.Save($m, $codec, $quality)
-    if (-not $best -or $m.Length -gt $best.Length) { $best = $m }
+    $m = New-Object System.IO.MemoryStream; $b.Save($m, $codec, $quality); $m
     Start-Sleep -Milliseconds 130
   }
+  $best = @($shots | Sort-Object Length)[1]
   $g.Dispose(); $b.Dispose()
   $t = [Convert]::ToBase64String($best.ToArray())
   for ($i = 0; $i -lt $t.Length; $i += 4000) { Write-Host "IMG|$name|$($t.Substring($i, [Math]::Min(4000, $t.Length - $i)))" }
@@ -89,12 +88,14 @@ function Tile($like) {
   [System.Windows.Automation.AutomationElement]::FromHandle($script:dock).FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) |
     Where-Object { $_.Current.Name -like $like -and -not $_.Current.IsOffscreen } | Select-Object -First 1
 }
+function Show-Dock { if (-not (Tile 'Menu Start')) { [U]::Move($mid, $screen.Height - 1); Start-Sleep -Milliseconds 900 } }
 function Hover-Tile($like) {
+  Show-Dock
   $t = Tile $like; if (-not $t) { Shot 'missing-tile'; throw "không thấy icon $like" }
   $r = $t.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), $screen.Height - 35); Start-Sleep -Milliseconds 700
 }
 function Click-Tile($like) { Hover-Tile $like; [U]::Button($true); [U]::Button($false); Start-Sleep -Milliseconds 700 }
-function Leave { [U]::Move(20, 200); Start-Sleep -Milliseconds 700 }
+function Leave { [U]::Move(20, 200); Start-Sleep -Milliseconds 1200 }
 function Is-Open { [U]::IsWindowVisible($script:hwnd) }
 function Key($k) { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 400 }
 function Alt-Space { [U]::Key(0x12, $true); [U]::Key(0x20, $true); [U]::Key(0x20, $false); [U]::Key(0x12, $false); Start-Sleep 1 }
@@ -104,10 +105,16 @@ Write-Host "Screen $($screen.Width)x$($screen.Height), OS $([Environment]::OSVer
 # Hình nền sặc sỡ để nhìn rõ kính có mờ hay không.
 $bmp = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
 $g = [System.Drawing.Graphics]::FromImage($bmp)
-$colors = 'OrangeRed','Gold','SeaGreen','DodgerBlue','MediumPurple','White'
-for ($i = 0; $i * 60 -lt $screen.Width; $i++) {
-  $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromName($colors[$i % 6]))), $i * 60, 0, 60, $screen.Height)
+$g.SmoothingMode = 'AntiAlias'
+$full = New-Object System.Drawing.Rectangle 0, 0, $screen.Width, $screen.Height
+$g.FillRectangle((New-Object System.Drawing.Drawing2D.LinearGradientBrush $full, ([System.Drawing.Color]::FromArgb(24, 32, 92)), ([System.Drawing.Color]::FromArgb(226, 72, 96)), 25), $full)
+$random = New-Object System.Random 7
+for ($i = 0; $i -lt 26; $i++) {
+  $c = [System.Drawing.Color]::FromArgb(110, $random.Next(256), $random.Next(256), $random.Next(256)); $d = $random.Next(60, 260)
+  $g.FillEllipse((New-Object System.Drawing.SolidBrush $c), $random.Next($screen.Width) - 60, $random.Next($screen.Height) - 60, $d, $d)
 }
+$pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(170, 255, 255, 255)), 4
+for ($i = -20; $i -lt 40; $i++) { $g.DrawLine($pen, $i * 48, $screen.Height, $i * 48 + 260, 0) }
 $bmp.Save("$dir\wall.bmp", [System.Drawing.Imaging.ImageFormat]::Bmp); $g.Dispose(); $bmp.Dispose()
 [U]::SystemParametersInfo(20, 0, "$dir\wall.bmp", 3) | Out-Null
 (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -119,12 +126,16 @@ $taskbar = [U]::FindClass('Shell_TrayWnd')
 $reserved = [U]::WorkBottom()
 
 # 1. Mặc định
-$before = Pixel $mid ($screen.Height - 30)
 Start-Island
 Check 'app is running' (-not $app.HasExited)
 Check 'dock replaces the taskbar' ([U]::IsWindowVisible($dock) -and -not [U]::IsWindowVisible($taskbar))
 Check 'windows may use the whole screen' ($reserved -lt $screen.Height -and [U]::WorkBottom() -eq $screen.Height)
-Check 'hidden from screenshots by default' ((Pixel $mid ($screen.Height - 30)) -ne $before)
+Leave
+Check 'the dock stays hidden until it is needed' (-not (Tile 'Menu Start'))
+$bare = Pixel $mid ($screen.Height - 30); Show-Dock
+Check 'touching the bottom edge shows the dock' ([bool](Tile 'Menu Start'))
+Check 'hidden from screenshots by default' ((Pixel $mid ($screen.Height - 30)) -eq $bare)
+Check 'only the controls icon is left beside the apps' ([bool](Tile 'Điều khiển*') -and -not (Tile 'Lịch*') -and -not (Tile 'Ghi chú') -and -not (Tile 'Tìm kiếm'))
 Leave; Start-Sleep 8 # Đợi app về trạng thái nghỉ
 $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $app.Refresh()
 Write-Host "INFO idle cpu $([Math]::Round(($app.TotalProcessorTime.TotalSeconds - $cpu) / 5 * 100, 1))% of one core, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB (private $([Math]::Round($app.PrivateMemorySize64 / 1MB)) MB)"
@@ -134,23 +145,24 @@ Stop-Process -Id $app.Id; Start-Sleep 2
 
 # 2. Hiện trong ảnh chụp để xem giao diện
 Set-Content "$data\settings.json" '{ "VisibleInCaptures": true, "UseDock": true }'
-Start-Island; Shot 'dock'
+Start-Island; Show-Dock; Shot 'dock'
 Try-Check 'icons grow under the pointer' {
-  $rest = (Tile 'Ghi chú').Current.BoundingRectangle.Width; Hover-Tile 'Ghi chú'; Shot 'dock-hover'
-  $big = (Tile 'Ghi chú').Current.BoundingRectangle.Width; Write-Host "INFO icon $rest -> $big"; $big -gt $rest * 1.4
+  Hover-Tile 'Điều khiển*'; Shot 'dock-hover'
+  $far = (Tile 'Menu Start').Current.BoundingRectangle.Width; $big = (Tile 'Điều khiển*').Current.BoundingRectangle.Width
+  Write-Host "INFO icon $far -> $big"; $big -gt $far * 1.2 -and $big -gt 70
 }
 Try-Check 'notes open above the dock and are saved' {
-  Click-Tile 'Ghi chú'; Click-On 'Editor'; Paste "Ghi chú có dấu`r`ndòng hai"; Start-Sleep 1.2; Shot 'notes'
+  Click-Tile 'Điều khiển*'; Click-On 'NotesTab'; Click-On 'Editor'; Paste "Ghi chú có dấu`r`ndòng hai"; Start-Sleep 1.2; Shot 'notes'
   (Get-Content "$data\notes.txt" -Raw -Encoding utf8) -eq "Ghi chú có dấu`r`ndòng hai"
 }
 Try-Check 'Esc closes the panel' { Key '{ESC}'; -not (Is-Open) }
-Try-Check 'calendar opens above the dock' { Click-Tile 'Lịch*'; Start-Sleep 1; Shot 'calendar'; (Is-Open) -and [bool](Element 'MonthText') }
-Try-Check 'clicking the same icon closes it' { Click-Tile 'Lịch*'; -not (Is-Open) }
+Try-Check 'controls open above the dock' { Click-Tile 'Điều khiển*'; Start-Sleep 1; Shot 'controls'; (Is-Open) -and [bool](Element 'BrightnessSlider') }
+Try-Check 'clicking the same icon closes it' { Click-Tile 'Điều khiển*'; -not (Is-Open) }
 Try-Check 'clicking elsewhere closes the panel' {
-  Click-Tile 'Lịch*'; $open = Is-Open; [U]::Move(300, 100); [U]::Button($true); [U]::Button($false); Start-Sleep 1; $open -and -not (Is-Open)
+  Click-Tile 'Điều khiển*'; $open = Is-Open; [U]::Move(300, 100); [U]::Button($true); [U]::Button($false); Start-Sleep 1; $open -and -not (Is-Open)
 }
 Try-Check 'task with a date is added' {
-  Click-Tile 'Lịch*'; Click-On 'TasksTab'; Click-On 'NewTask'
+  Click-Tile 'Điều khiển*'; Click-On 'TasksTab'; Click-On 'NewTask'
   Paste 'gọi mẹ 6h tối mai'; Key '{ENTER}'; Start-Sleep 1.2; Shot 'tasks'
   $t = @(Get-Content "$data\tasks.json" -Raw -Encoding utf8 | ConvertFrom-Json)
   $t[0].Text -eq 'gọi mẹ' -and "$($t[0].Time)" -like '18:00*'
@@ -159,7 +171,7 @@ Try-Check 'clipboard keeps copied text' {
   Click-On 'ClipboardTab'; Start-Sleep 1
   (Element 'Clips').FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::ListItem))).Count -ge 2
 }
-Try-Check 'controls show' { Click-Tile 'Điều khiển'; Start-Sleep 1; Shot 'controls'; [bool](Element 'BrightnessSlider') }
+Try-Check 'calendar shows' { Click-On 'CalendarTab'; Start-Sleep 1; Shot 'calendar'; [bool](Element 'MonthText') }
 Try-Check 'weather loads' {
   Click-On 'WidgetsTab'; Click-On 'CityBox'; Paste 'Hà Nội'; Key '{ENTER}'; Start-Sleep 5; Shot 'widgets'
   (Element 'TemperatureText').Current.Name -match '\d'
@@ -182,9 +194,9 @@ Try-Check 'a maximized window reaches the bottom edge' {
   [U]::ShowWindow($pad, 3) | Out-Null; Start-Sleep 2; Shot 'maximized'
   Write-Host "INFO window bottom $([U]::Bottom($pad)) of $($screen.Height)"; [U]::Bottom($pad) -ge $screen.Height
 }
-Check 'the dock tucks away for it' (-not (Tile 'Ghi chú'))
-Try-Check 'touching the bottom edge brings the dock back' { [U]::Move($mid, $screen.Height - 1); Start-Sleep 1; Shot 'called'; [bool](Tile 'Ghi chú') }
-Try-Check 'it tucks away again' { Leave; Start-Sleep 1; -not (Tile 'Ghi chú') }
+Check 'the dock stays away from it' (-not (Tile 'Menu Start'))
+Try-Check 'the dock comes over a maximized window' { Show-Dock; Shot 'called'; [bool](Tile 'Menu Start') }
+Try-Check 'it hides again' { Leave; -not (Tile 'Menu Start') }
 Try-Check 'dock menu quits the app' {
   [U]::ShowWindow($pad, 9) | Out-Null; Start-Sleep 1.5; Hover-Tile 'Notepad'; [U]::RightClick(); Start-Sleep 1; Shot 'dock-menu'
   Key '{UP}'; Key '{ENTER}'; Start-Sleep 2
@@ -216,12 +228,14 @@ function Drag-ToDock($file, $shot) {
   $null = $drag.AddScript($source).AddArgument($file); $null = $drag.BeginInvoke()
   for ($i = 0; $i -lt 20 -and [U]::Find('DragSource') -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
   Start-Sleep 1
-  $r = (Tile 'Ghi chú').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2)
+  Show-Dock; $r = (Tile 'Điều khiển*').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2); Leave
   [U]::Move(80, 150); Start-Sleep -Milliseconds 300
   Write-Host "INFO under the pointer before dragging: $([U]::ClassAt(80, 150))"
   [U]::Button($true); Start-Sleep -Milliseconds 300
-  for ($i = 1; $i -le 20; $i++) { [U]::Move([int](80 + ($x - 80) * $i / 20), [int](150 + ($screen.Height - 185) * $i / 20)); Start-Sleep -Milliseconds 40 }
-  Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
+  for ($i = 1; $i -le 20; $i++) { [U]::Move([int](80 + ($x - 80) * $i / 20), [int](150 + ($screen.Height - 151) * $i / 20)); Start-Sleep -Milliseconds 40 }
+  Start-Sleep 1; Write-Host "INFO dock came out while dragging: $([bool](Tile 'Menu Start'))"
+  $r = (Tile 'Điều khiển*').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2) # Như người thật: nhắm vào icon đang thấy.
+  [U]::Move($x, $screen.Height - 35); Start-Sleep -Milliseconds 100; [U]::Move($x + 2, $screen.Height - 36); Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
   for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 35 - 20 * $i); Start-Sleep -Milliseconds 40 }
   Start-Sleep -Milliseconds 400; [U]::Button($false); Start-Sleep 1; Shot $shot
   (Test-Path "$data\shortcuts.json") -and (Get-Content "$data\shortcuts.json" -Raw) -like "*$(Split-Path $file -Leaf)*"
@@ -258,12 +272,12 @@ if ($manager.GetCurrentSession()) { Set-Content "$PSScriptRoot\playing" 'x' }
 Start-Sleep 60
 '@
 $music = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\music.ps1" -WindowStyle Hidden -PassThru
-Try-Check 'music tile and panel show the playing song' {
+Try-Check 'the music tab shows the playing song' {
   $clock = [Diagnostics.Stopwatch]::StartNew()
   while (-not (Test-Path "$dir\playing") -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 250 }
   Write-Host "INFO player ready: $(Test-Path "$dir\playing") after $([Math]::Round($clock.Elapsed.TotalSeconds, 1))s"
-  Start-Sleep 2; $tile = [bool](Tile 'Bài hát thử'); Click-Tile 'Bài hát thử'; Start-Sleep 1; Shot 'music'
-  $tile -and (Element 'TitleText').Current.Name -eq 'Bài hát thử'
+  Start-Sleep 2; Click-Tile 'Điều khiển*'; Click-On 'MusicTab'; Start-Sleep 1; Shot 'music'
+  (Element 'TitleText').Current.Name -eq 'Bài hát thử'
 }
 Key '{ESC}'
 Stop-Process -Id $music.Id -ErrorAction SilentlyContinue; Leave
@@ -278,7 +292,7 @@ Try-Check 'hides for a full-screen app and comes back' {
   $hidden -and [U]::IsWindowVisible($dock)
 }
 Try-Check 'the system tray can be shown for a while' {
-  Click-Tile 'Điều khiển'; $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Khay hệ thống'
+  Click-Tile 'Điều khiển*'; $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Khay hệ thống'
   $r = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c).Current.BoundingRectangle
   [U]::Move([int]($r.X + 5), [int]($r.Y + 5)); [U]::Button($true); [U]::Button($false); Start-Sleep 1
   [U]::IsWindowVisible($taskbar) -and -not [U]::IsWindowVisible($dock)

@@ -40,7 +40,7 @@ public static class S {
   public static IntPtr[] Find(string title, string cls) {
     var l = new List<IntPtr>();
     EnumWindows((h, p) => { var t = new StringBuilder(200); GetWindowText(h, t, 200); var c = new StringBuilder(200); GetClassName(h, c, 200);
-      if ((title == null || t.ToString() == title) && (cls == null || c.ToString() == cls)) l.Add(h); return true; }, IntPtr.Zero);
+      if ((String.IsNullOrEmpty(title) || t.ToString() == title) && (String.IsNullOrEmpty(cls) || c.ToString() == cls)) l.Add(h); return true; }, IntPtr.Zero);
     return l.ToArray();
   }
 }
@@ -52,7 +52,7 @@ Invoke-WebRequest 'https://github.com/VirtualDrivers/Virtual-Display-Driver/rele
 if ((Get-FileHash "$dir\vdd.zip").Hash -ne 'a701f2272e9fcf382849b24f913c6dd07597b3b1116525f2e90182f019609154') { throw 'Driver không khớp mã băm' }
 Expand-Archive "$dir\vdd.zip" "$dir\x" -Force
 Get-ChildItem "$dir\x" -Recurse -Include *.inf, *.xml, *.dll, *.cat, devcon.exe, nefcon*.exe | ForEach-Object { Write-Host "INFO file $($_.FullName.Substring($dir.Length))" }
-$inf = Get-ChildItem "$dir\x" -Recurse -Filter *.inf | Where-Object { $_.FullName -notmatch 'ARM' -and (Select-String -Path $_.FullName -Pattern 'Root\\\w+' -Quiet) } | Select-Object -First 1
+$inf = Get-ChildItem "$dir\x" -Recurse -Filter MttVDD.inf | Where-Object FullName -notmatch 'ARM' | Select-Object -First 1
 if (-not $inf) { Write-Host 'INFO SKIP: không có driver trong gói'; exit 0 }
 $id = (Select-String -Path $inf.FullName -Pattern 'Root\\\w+').Matches[0].Value
 $xml = Get-ChildItem "$dir\x" -Recurse -Filter vdd_settings.xml | Select-Object -First 1
@@ -86,6 +86,8 @@ function Tile($dock, $like) {
   [System.Windows.Automation.AutomationElement]::FromHandle($dock).FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) |
     Where-Object { $_.Current.Name -like $like -and -not $_.Current.IsOffscreen } | Select-Object -First 1
 }
+function Call-Dock($screen) { [S]::Move([int]($screen.Bounds.Left + $screen.Bounds.Width / 2), $screen.Bounds.Bottom - 1); Start-Sleep 1 }
+function Leave { [S]::Move($first.Bounds.Left + 30, $first.Bounds.Top + 200); Start-Sleep 2 }
 $first = Screens | Where-Object Primary; $second = Screens | Where-Object { -not $_.Primary } | Select-Object -First 1
 $data = "$env:APPDATA\MyIsland"; New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content "$data\settings.json" '{ "UseDock": true, "VisibleInCaptures": true }'
@@ -103,18 +105,30 @@ Try-Check 'every taskbar is hidden' {
   $bars = [S]::Find($null, 'Shell_TrayWnd') + [S]::Find($null, 'Shell_SecondaryTrayWnd'); Write-Host "INFO $($bars.Count) taskbar(s)"
   -not ($bars | Where-Object { [S]::IsWindowVisible($_) })
 }
+Leave
+Try-Check 'both docks stay hidden until they are needed' { -not (Tile (Dock-On $first) 'Menu Start') -and -not (Tile (Dock-On $second) 'Menu Start') }
+foreach ($pair in @($first, $second), @($second, $first)) {
+  Try-Check "only the dock under the pointer comes out ($($pair[0].DeviceName))" {
+    Call-Dock $pair[0]; Shot "out-$([array]::IndexOf(@($first.DeviceName, $second.DeviceName), $pair[0].DeviceName) + 1)" $pair[0]
+    [bool](Tile (Dock-On $pair[0]) 'Menu Start') -and -not (Tile (Dock-On $pair[1]) 'Menu Start')
+  }
+}
+Try-Check 'the dock shrinks with the smaller screen' {
+  function Icon-Size($screen) { Call-Dock $screen; [S]::Move([int]($screen.Bounds.Left + 10), $screen.Bounds.Bottom - 1); Start-Sleep -Milliseconds 700; (Tile (Dock-On $screen) 'Menu Start').Current.BoundingRectangle.Width }
+  $a = Icon-Size $first; $b = Icon-Size $second; $want = $second.Bounds.Width / $first.Bounds.Width
+  Write-Host "INFO icons $a and $b px, ratio $([Math]::Round($b / $a, 2)), wanted $([Math]::Round($want, 2))"; [Math]::Abs($b / $a - $want) -lt 0.03
+}
 Try-Check 'a panel opens on the screen that was clicked' {
-  $r = (Tile (Dock-On $second) 'Lịch*').Current.BoundingRectangle; [S]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 1; [S]::Click(); Start-Sleep 2
+  Call-Dock $second; $r = (Tile (Dock-On $second) 'Điều khiển*').Current.BoundingRectangle; [S]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 1; [S]::Click(); Start-Sleep 2
   Shot 'second-screen' $second; $p = Rect ([S]::Find('MyIsland', $null) | Where-Object { [S]::IsWindowVisible($_) } | Select-Object -First 1)
   Write-Host "INFO panel $($p.L),$($p.T) - $($p.Rr),$($p.B)"; $second.Bounds.Contains($p.L, $p.T) -and $second.Bounds.Contains($p.Rr - 1, $p.B - 1)
 }
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
-Try-Check 'only the dock behind a maximized window tucks away' {
+Try-Check 'a maximized window fills the second screen' {
   $n = Start-Process notepad -PassThru; Start-Sleep 3; $h = (Get-Process -Id $n.Id).MainWindowHandle
   [S]::SetWindowPos($h, [IntPtr]::Zero, $second.Bounds.Left + 50, $second.Bounds.Top + 50, 600, 400, 4) | Out-Null; [S]::ShowWindow($h, 3) | Out-Null
-  [S]::Move($first.Bounds.Left + 30, $first.Bounds.Top + 200); Start-Sleep 3; Shot 'second-maximized' $second; Shot 'first-screen' $first
-  $r = Rect $h; Write-Host "INFO maximized bottom $($r.B) of $($second.Bounds.Bottom)"
-  $ok = [bool](Tile (Dock-On $first) 'Lịch*') -and -not (Tile (Dock-On $second) 'Lịch*') -and $r.B -ge $second.Bounds.Bottom; Stop-Process -Id $n.Id; $ok
+  Leave; $r = Rect $h; Write-Host "INFO maximized bottom $($r.B) of $($second.Bounds.Bottom)"
+  Call-Dock $second; Shot 'second-maximized' $second; $ok = $r.B -ge $second.Bounds.Bottom -and [bool](Tile (Dock-On $second) 'Menu Start'); Stop-Process -Id $n.Id; $ok
 }
 Stop-Process -Id $app.Id -Force; Start-Sleep 3
 Try-Check 'every taskbar returns' { -not (([S]::Find($null, 'Shell_TrayWnd') + [S]::Find($null, 'Shell_SecondaryTrayWnd')) | Where-Object { -not [S]::IsWindowVisible($_) }) }
