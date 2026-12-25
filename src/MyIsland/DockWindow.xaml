@@ -21,8 +21,8 @@
             <Border x:Name="Glass" CornerRadius="26" />
             <Border x:Name="Shade" CornerRadius="26" Background="#12000000" />
             <Border CornerRadius="26" Background="{StaticResource GlassShine}" />
-            <Border CornerRadius="25" Margin="1" BorderThickness="1" BorderBrush="#1FFFFFFF" />
-            <Border x:Name="Edge" CornerRadius="26" BorderThickness="1.2" BorderBrush="{StaticResource GlassEdge}" />
+            <Border CornerRadius="25" Margin="1" BorderThickness="1" BorderBrush="#0DFFFFFF" />
+            <Border x:Name="Edge" CornerRadius="26" BorderThickness="1" BorderBrush="{StaticResource GlassEdge}" />
         </Grid>
         <local:DockStrip x:Name="Strip" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,7">
             <local:DockStrip.RenderTransform>

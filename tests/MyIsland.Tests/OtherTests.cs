@@ -1,22 +1,5 @@
 namespace MyIsland.Tests;
 
-public class LyricsTests
-{
-    [Fact]
-    public void FindsCurrentAndNextLine()
-    {
-        Lyrics lyrics = Lyrics.Parse("[ar:Ai đó]\n[00:10.50]Câu một\n[00:20.00]Câu hai\n");
-        Assert.Equal(("", "Câu một"), lyrics.At(TimeSpan.FromSeconds(5)));
-        Assert.Equal(("Câu một", "Câu hai"), lyrics.At(TimeSpan.FromSeconds(10.5)));
-        Assert.Equal(("Câu hai", ""), lyrics.At(TimeSpan.FromSeconds(99)));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("lời không có mốc thời gian")]
-    public void IsEmptyWithoutStamps(string? lrc) => Assert.True(Lyrics.Parse(lrc).IsEmpty);
-}
-
 public class BlurTests
 {
     [Fact]
@@ -79,18 +62,6 @@ public class StorageTests : IDisposable
         foreach (string path in (string[])[File_, File_ + ".hong"])
             if (File.Exists(path)) File.Delete(path);
     }
-}
-
-public class TextMatchTests
-{
-    [Theory]
-    [InlineData("Âm thanh", "am thanh", 4)]
-    [InlineData("Đồng hồ", "dong", 3)]
-    [InlineData("Microsoft Edge", "edge", 2)]
-    [InlineData("Visual Studio Code", "code visual", 1)]
-    [InlineData("Notepad", "word", 0)]
-    [InlineData("Notepad", " ", 0)]
-    public void ScoresMatches(string text, string query, int score) => Assert.Equal(score, TextMatch.Score(text, query));
 }
 
 public class TaskItemTests

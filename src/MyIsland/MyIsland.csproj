@@ -2,8 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <StartupObject>MyIsland.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -15,7 +14,7 @@
     <UseWPF>true</UseWPF>
     <!-- Chỉ dùng cho biểu tượng ở khay hệ thống. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.8.2</Version>
+    <Version>0.9.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

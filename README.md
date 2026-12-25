@@ -26,13 +26,8 @@ Bấm Điều khiển trên dock để mở, bấm lại, bấm ra ngoài hoặc
 
 | Tab | Chức năng |
 | --- | --- |
-| Nhạc | Tên bài, ảnh bìa, thanh tua, âm lượng, chuyển giữa các app đang phát, lời chạy theo nhạc (tắt sẵn) |
-| Tìm kiếm | Alt+Space: tìm ứng dụng, trang cài đặt, file; dán đường dẫn để mở |
-| Mở nhanh | Kéo file, thư mục hoặc liên kết web vào icon Start hoặc Điều khiển trên dock; bấm để mở |
-| Ghi chú | Tự lưu khi gõ |
 | Việc | Thêm việc bằng câu tự nhiên, ví dụ `gọi mẹ 6h tối mai`; việc trễ hạn có màu đỏ |
 | Lịch | Lịch tháng và lời nhắc theo ngày |
-| Clipboard | 100 đoạn chữ vừa chép, có ghim và tìm; chỉ giữ trong bộ nhớ |
 | Điều khiển | Âm lượng, độ sáng, chụp màn hình và lối tắt tới cài đặt Windows |
 | Tiện ích | Thời tiết, hẹn giờ, dung lượng ổ đĩa |
 
@@ -40,7 +35,7 @@ Bấm Điều khiển trên dock để mở, bấm lại, bấm ra ngoài hoặc
 dock và các bảng không xuất hiện trong ảnh chụp hay khi chia sẻ màn hình. Muốn thấy chúng thì chọn *Hiện dock trong ảnh chụp
 màn hình* ở menu chuột phải; khi đó nền chỉ cập nhật mỗi giây.
 
-**Dữ liệu gửi ra mạng:** tên thành phố tới Open-Meteo khi xem thời tiết; tên bài và ca sĩ tới lrclib.net khi bật *Lời*;
+**Dữ liệu gửi ra mạng:** tên thành phố tới Open-Meteo khi xem thời tiết;
 lượt kiểm tra bản mới tới GitHub.
 
 Dữ liệu và `log.txt` nằm ở `%APPDATA%\MyIsland`.
@@ -54,7 +49,7 @@ Cần Windows 10 bản 2004 trở lên để có kính mờ; bản cũ hơn (t�
 - **Cập nhật:** bản đã cài kiểm tra GitHub Releases mỗi 30 phút. Có bản mới thì app tải sẵn, đối chiếu mã SHA-256 rồi báo;
   bấm vào thông báo hoặc icon *Cập nhật* trên dock là xong. Việc này chỉ chạy được khi repo công khai.
   Mở một bản mới bằng tay cũng tự thay bản đang chạy.
-- **Gỡ:** Cài đặt Windows → Ứng dụng → MyIsland, hoặc *Gỡ cài đặt...* ở menu chuột phải của dock. App hỏi bạn muốn giữ hay xóa ghi chú.
+- **Gỡ:** Cài đặt Windows → Ứng dụng → MyIsland, hoặc *Gỡ cài đặt...* ở menu chuột phải của dock. App hỏi bạn muốn giữ hay xóa dữ liệu đã lưu.
 
 **Phát hành bản mới:** tăng `<Version>` trong `src/MyIsland/MyIsland.csproj` rồi đưa vào nhánh `main`.
 GitHub tự phát hành khi bản đó qua hết mọi kiểm tra; số phiên bản không đổi thì không phát hành.

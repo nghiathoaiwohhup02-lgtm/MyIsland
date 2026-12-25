@@ -73,12 +73,6 @@ public partial class DockWindow : Window
         _trash = Tool("Thùng rác", TileArt.Trash(onLight: false), _ => Run(new ProcessStartInfo("explorer.exe", "shell:RecycleBinFolder"), "Thùng rác"));
         _trash.DragOver += OnTrashDragOver;
         _trash.Drop += OnTrashDrop;
-        foreach (DockTile tool in (DockTile[])[_start, _controls])
-        {
-            tool.DragOver += OnToolDragOver;
-            tool.Drop += OnToolDrop;
-        }
-
         _glass.LightChanged += UseColorsFor;
         _panel.OpenChanged += StartRendering;
         _dock.Items.CollectionChanged += OnItemsChanged;
@@ -644,23 +638,6 @@ public partial class DockWindow : Window
     // Thả file lên một app để mở bằng app đó; app dạng gói không nhận được tham số theo cách này.
     private static bool CanOpenFiles(DockTile tile, IDataObject data) =>
         tile.Item is { App.IsPackaged: false } && data.GetDataPresent(DataFormats.FileDrop);
-
-    // Kéo file tới các icon của MyIsland thì mở sẵn tab Mở nhanh để thả vào.
-    private void OnToolDragOver(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        e.Effects = PanelWindow.DropEffect(e);
-        FollowDrag(e);
-        if (e.Effects != DragDropEffects.None && !_panel.IsVisible)
-            _panel.Open(PanelTab.Launch, AnchorOf((DockTile)sender), takeKeyboard: false);
-    }
-
-    private void OnToolDrop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        EndDrag();
-        _panel.AddToLaunch(e.Data);
-    }
 
     private void OnTrashDragOver(object sender, DragEventArgs e)
     {

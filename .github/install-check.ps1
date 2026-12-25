@@ -42,16 +42,19 @@ Start-Process $installed; Start-Sleep 12
 Check 'rejects a download with a wrong hash' ((Version-Of $installed) -eq $before -and (Running).Count -eq 1)
 Running | Stop-Process; Start-Sleep 1
 
+Set-Content "$data\settings.json" '{ "UseDock": true }'
 Publish-Feed (Get-FileHash $NewExe -Algorithm SHA256).Hash.ToLower()
 Start-Process $installed
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
-Add-Type 'using System; using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e); public static void AltSpace() { foreach (var i in new[] { new uint[]{0x12,0}, new uint[]{0x20,0}, new uint[]{0x20,2}, new uint[]{0x12,2} }) keybd_event((byte)i[0], 0, i[1], UIntPtr.Zero); } [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t); public static IntPtr Island() { return FindWindow(null, "MyIsland"); } }'
+Add-Type 'using System; using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e); public static void AltSpace() { foreach (var i in new[] { new uint[]{0x12,0}, new uint[]{0x20,0}, new uint[]{0x20,2}, new uint[]{0x12,2} }) keybd_event((byte)i[0], 0, i[1], UIntPtr.Zero); } [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t); public static IntPtr Dock() { return FindWindow(null, "MyIsland Dock"); } [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }'
+$H = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 function Update-Button {
-  if ([M]::Island() -eq [IntPtr]::Zero) { return $null }
-  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), 'UpdateButton'
-  [System.Windows.Automation.AutomationElement]::FromHandle([M]::Island()).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+  if ([M]::Dock() -eq [IntPtr]::Zero) { return $null }
+  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Button)
+  [System.Windows.Automation.AutomationElement]::FromHandle([M]::Dock()).FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) |
+    Where-Object { $_.Current.Name -like 'Cập nhật*' } | Select-Object -First 1
 }
-$offered = Wait-Until 60 { if (-not [M]::IsWindowVisible([M]::Island())) { [M]::AltSpace() }; Start-Sleep 1; [bool](Update-Button) }
+$offered = Wait-Until 60 { [M]::SetCursorPos([int]($H.Width / 2), $H.Height - 1) | Out-Null; Start-Sleep 1; [bool](Update-Button) }
 Check 'offers the update' $offered
 Check 'waits for the user before updating' ((Version-Of $installed) -eq $before)
 if ($offered) { (Update-Button).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }

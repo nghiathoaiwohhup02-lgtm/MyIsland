@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace MyIsland;
 
-public enum PanelTab { Music, Search, Launch, Notes, Tasks, Calendar, Clipboard, Controls, Widgets }
+public enum PanelTab { Tasks, Calendar, Controls, Widgets }
 
 /// <summary>Bảng kính mờ bung lên phía trên dock. Bấm ra ngoài hoặc nhấn Esc là đóng.</summary>
 public partial class PanelWindow : Window
@@ -17,13 +17,9 @@ public partial class PanelWindow : Window
     private const double GapAboveDock = 10;
     private const double PanelWidth = 660;
     private const double PanelHeight = 330;
-    private const int SearchHotKey = 1;
-    private const int WM_HOTKEY = 0x0312;
-    private const int WM_CLIPBOARDUPDATE = 0x031D;
 
     private readonly AppSettings _settings = Storage.Load<AppSettings>("settings");
     private readonly TaskStore _tasks = new();
-    private readonly MediaService _media;
     private readonly GlassBackdrop _glass;
     private readonly (RadioButton Tab, FrameworkElement View)[] _tabs;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -31,9 +27,7 @@ public partial class PanelWindow : Window
     private IntPtr _hwnd;
     private IntPtr _previousWindow;
     private DateTime _lastInUse;
-    private bool _openedByDrag;
     private bool _isOpen;
-    private int _statusTicks;
     private PanelAnchor _anchor;
 
     public PanelWindow()
@@ -43,23 +37,18 @@ public partial class PanelWindow : Window
         // Thứ tự phải khớp với PanelTab.
         _tabs =
         [
-            (MusicTab, Music), (SearchTab, Search), (LaunchTab, Launch), (NotesTab, Notes), (TasksTab, Tasks),
-            (CalendarTab, Calendar), (ClipboardTab, Clips), (ControlsTab, Controls), (WidgetsTab, Widgets),
+            (TasksTab, Tasks), (CalendarTab, Calendar), (ControlsTab, Controls), (WidgetsTab, Widgets),
         ];
 
         _glass = new GlassBackdrop(Glass, blur: 5) { VisibleInCaptures = _settings.VisibleInCaptures };
         // Nền sáng thì phủ tối thêm để chữ trắng vẫn đọc rõ.
         _glass.LightChanged += light => Shade.BeginAnimation(OpacityProperty,
             new DoubleAnimation(light ? 1 : 0, TimeSpan.FromMilliseconds(200)));
-        _media = new MediaService(Dispatcher);
-        _media.Changed += Music.Update;
-        Music.Media = _media;
-        Music.Settings = Widgets.Settings = _settings;
+        Widgets.Settings = _settings;
         Tasks.Store = Calendar.Store = _tasks;
-        Search.Opened += ClosePanel;
         Controls.Opened += ClosePanel;
         Controls.TrayRequested += () => TrayRequested?.Invoke();
-        MusicTab.IsChecked = true;
+        ControlsTab.IsChecked = true;
         _statusTimer.Tick += (_, _) => UpdateStatus();
     }
 
@@ -111,23 +100,14 @@ public partial class PanelWindow : Window
         }
     }
 
-    /// <summary>Tạo cửa sổ (vẫn ẩn) và bắt đầu theo dõi phím tắt, clipboard, nhạc, giờ nhắc.</summary>
-    /// <returns>false khi Alt+Space đã bị app khác (như PowerToys Run) giữ.</returns>
-    public bool Start()
+    /// <summary>Tạo cửa sổ (vẫn ẩn) và bắt đầu theo dõi giờ nhắc.</summary>
+    public void Start()
     {
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
-        HwndSource.FromHwnd(_hwnd)!.AddHook(OnWindowMessage);
         Native.HideFromAltTab(_hwnd);
-        Native.AddClipboardFormatListener(_hwnd);
-        const uint altNoRepeat = 0x4001, space = 0x20;
-        bool hotKeyReady = Native.RegisterHotKey(_hwnd, SearchHotKey, altNoRepeat, space);
         _glass.Start(_hwnd);
         _statusTimer.Start();
-        _ = _media.StartAsync();
-        return hotKeyReady;
     }
-
-    public void SaveNotes() => Notes.Save();
 
     public void ShowUpdate(string version)
     {
@@ -145,11 +125,10 @@ public partial class PanelWindow : Window
         else Open(tab, anchor);
     }
 
-    public void Open(PanelTab tab, PanelAnchor? anchor = null, bool takeKeyboard = true)
+    public void Open(PanelTab tab, PanelAnchor? anchor = null)
     {
         _tabs[(int)tab].Tab.IsChecked = true;
         _lastInUse = DateTime.UtcNow;
-        _openedByDrag = !takeKeyboard;
         PanelAnchor target = anchor ?? DefaultAnchor();
         bool glide = _isOpen && target.Screen.Bounds == _anchor.Screen.Bounds;
         _anchor = target;
@@ -178,18 +157,14 @@ public partial class PanelWindow : Window
             _glass.SetFast(true);
             Animate(opening: true);
         }
-        if (!takeKeyboard) return;
         Native.TakeForeground(_hwnd);
         Activate();
-        // Ô tìm kiếm chỉ nhận được bàn phím sau khi đã hiện ra.
-        if (tab == PanelTab.Search) Dispatcher.InvokeAsync(Search.FocusQuery, DispatcherPriority.Input);
     }
 
     public void ClosePanel()
     {
         if (!_isOpen) return;
         _isOpen = false;
-        Notes.Save();
         bool hadKeyboard = HasKeyboard;
         Keyboard.ClearFocus();
         _glass.SetFast(false);
@@ -248,8 +223,6 @@ public partial class PanelWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        Native.UnregisterHotKey(_hwnd, SearchHotKey);
-        Native.RemoveClipboardFormatListener(_hwnd);
         base.OnClosed(e);
         Application.Current.Shutdown();
     }
@@ -262,12 +235,6 @@ public partial class PanelWindow : Window
         {
             if (!HasKeyboard) ClosePanel();
         }, DispatcherPriority.Background);
-    }
-
-    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
-    {
-        _openedByDrag = false;
-        base.OnPreviewMouseDown(e);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -285,24 +252,15 @@ public partial class PanelWindow : Window
     // Không dùng IsActive: WPF có thể báo đang hoạt động dù bàn phím vẫn thuộc app khác.
     private bool HasKeyboard => Native.GetForegroundWindow() == _hwnd;
 
-    private IntPtr OnWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (message == WM_CLIPBOARDUPDATE) _ = Clips.ReadClipboardAsync();
-        if (message == WM_HOTKEY && wParam.ToInt32() == SearchHotKey) Toggle(PanelTab.Search);
-        return IntPtr.Zero;
-    }
-
     private void UpdateStatus()
     {
         if (Widgets.TickTimer()) Notify("\uE916", "Hết giờ!");
         foreach (TaskItem task in _tasks.TakeDueReminders()) Notify("\uEA8F", task.Text);
-        if (++_statusTicks % 8 == 0) _media.Recheck(); // Mỗi 2 giây.
         if (!_isOpen) return;
 
         Controls.UpdateVolume(AudioVolume.Get());
-        // Bảng mở lúc đang kéo file thì tự đóng khi chuột rời đi, trừ khi người dùng đã bấm vào nó.
-        // Có bàn phím chưa đủ: thả file xong Windows có thể tự chuyển bàn phím sang bảng này.
-        if ((HasKeyboard && !_openedByDrag) || IsMouseNear()) _lastInUse = DateTime.UtcNow;
+        // Windows không cho bảng nhận bàn phím thì sẽ không có tín hiệu bấm ra ngoài; tự đóng khi chuột rời đi.
+        if (HasKeyboard || IsMouseNear()) _lastInUse = DateTime.UtcNow;
         else if (DateTime.UtcNow - _lastInUse > TimeSpan.FromSeconds(1.5)) ClosePanel();
     }
 
@@ -344,27 +302,4 @@ public partial class PanelWindow : Window
         UpdateButton.Content = "Đang cập nhật...";
         UpdateRequested?.Invoke();
     }
-
-    private void OnDragOver(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        _lastInUse = DateTime.UtcNow;
-        e.Effects = DropEffect(e);
-        if (e.Effects != DragDropEffects.None) LaunchTab.IsChecked = true;
-    }
-
-    private void OnDrop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        AddToLaunch(e.Data);
-    }
-
-    public void AddToLaunch(IDataObject data)
-    {
-        if (LaunchView.CanAccept(data)) Launch.AddFrom(data);
-    }
-
-    public static DragDropEffects DropEffect(DragEventArgs e) =>
-        !LaunchView.CanAccept(e.Data) ? DragDropEffects.None
-        : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : DragDropEffects.Copy;
 }

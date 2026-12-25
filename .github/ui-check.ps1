@@ -165,13 +165,9 @@ Try-Check 'icons grow under the pointer' {
   $far = (Tile 'Menu Start').Current.BoundingRectangle.Width; $big = (Tile 'Điều khiển*').Current.BoundingRectangle.Width
   Write-Host "INFO icon $far -> $big"; $big -gt $far * 1.4
 }
-Try-Check 'notes open above the dock and are saved' {
-  Click-Tile 'Điều khiển*'; Click-On 'NotesTab'; Click-On 'Editor'; Paste "Ghi chú có dấu`r`ndòng hai"; Start-Sleep 1.2; Shot 'notes'
-  (Get-Content "$data\notes.txt" -Raw -Encoding utf8) -eq "Ghi chú có dấu`r`ndòng hai"
-}
-Try-Check 'Esc closes the panel' { Key '{ESC}'; -not (Is-Open) }
 Try-Check 'controls open above the dock' { Click-Tile 'Điều khiển*'; Start-Sleep 1; Shot 'controls'; (Is-Open) -and [bool](Element 'BrightnessSlider') }
 Try-Check 'clicking the same icon closes it' { Click-Tile 'Điều khiển*'; -not (Is-Open) }
+Try-Check 'Esc closes the panel' { Click-Tile 'Điều khiển*'; $open = Is-Open; Key '{ESC}'; $open -and -not (Is-Open) }
 Try-Check 'clicking elsewhere closes the panel' {
   Click-Tile 'Điều khiển*'; $open = Is-Open; [U]::Move(300, 100); [U]::Button($true); [U]::Button($false); Start-Sleep 1; $open -and -not (Is-Open)
 }
@@ -181,22 +177,16 @@ Try-Check 'task with a date is added' {
   $t = @(Get-Content "$data\tasks.json" -Raw -Encoding utf8 | ConvertFrom-Json)
   $t[0].Text -eq 'gọi mẹ' -and "$($t[0].Time)" -like '18:00*'
 }
-Try-Check 'clipboard keeps copied text' {
-  Click-On 'ClipboardTab'; Start-Sleep 1
-  (Element 'Clips').FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::ListItem))).Count -ge 2
-}
 Try-Check 'calendar shows' { Click-On 'CalendarTab'; Start-Sleep 1; Shot 'calendar'; [bool](Element 'MonthText') }
 Try-Check 'weather loads' {
   Click-On 'WidgetsTab'; Click-On 'CityBox'; Paste 'Hà Nội'; Key '{ENTER}'; Start-Sleep 5; Shot 'widgets'
   (Element 'TemperatureText').Current.Name -match '\d'
 }
 Key '{ESC}'; Leave
-Try-Check 'Alt+Space search finds apps' {
-  Alt-Space; Key 'note'; Start-Sleep 5; Shot 'search'
-  $names = (Element 'Results').FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
-  [bool]($names -match 'note')
+Try-Check 'only the chosen tabs are left' {
+  Click-Tile 'Điều khiển*'; $left = 'TasksTab', 'CalendarTab', 'ControlsTab', 'WidgetsTab' | Where-Object { Element $_ }
+  $gone = 'MusicTab', 'SearchTab', 'LaunchTab', 'NotesTab', 'ClipboardTab' | Where-Object { Element $_ }; Key '{ESC}'; @($left).Count -eq 4 -and -not $gone
 }
-Try-Check 'Alt+Space again closes search' { Alt-Space; -not (Is-Open) }
 
 # 3. Cửa sổ app
 $notepad = Start-Process notepad -PassThru; Start-Sleep 3
@@ -223,78 +213,7 @@ Try-Check 'dock launches an app' {
   $found
 }
 
-# 4. Kéo file thả vào, lúc có và không có cửa sổ khác đang mở
-$source = {
-  param($file)
-  $f = New-Object System.Windows.Forms.Form -Property @{ Text = 'DragSource'; StartPosition = 'Manual'; Left = 40; Top = 60; Width = 200; Height = 150; TopMost = $true }
-  $f.Add_MouseDown({
-    $list = New-Object System.Collections.Specialized.StringCollection; $null = $list.Add($file)
-    $d = New-Object System.Windows.Forms.DataObject; $d.SetFileDropList($list)
-    $null = $f.DoDragDrop($d, [System.Windows.Forms.DragDropEffects]'Copy, Link')
-    $f.Close()
-  }.GetNewClosure())
-  [System.Windows.Forms.Application]::Run($f)
-}
-function Drag-ToDock($file, $shot) {
-  Set-Content $file 'x'
-  $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
-  $drag = [powershell]::Create(); $drag.Runspace = $rs
-  $null = $drag.AddScript($source).AddArgument($file); $null = $drag.BeginInvoke()
-  for ($i = 0; $i -lt 20 -and [U]::Find('DragSource') -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500 }
-  Start-Sleep 1
-  Show-Dock; $r = (Tile 'Điều khiển*').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2); Leave
-  [U]::Move(80, 150); Start-Sleep -Milliseconds 300
-  Write-Host "INFO under the pointer before dragging: $([U]::ClassAt(80, 150))"
-  [U]::Button($true); Start-Sleep -Milliseconds 300
-  for ($i = 1; $i -le 20; $i++) { [U]::Move([int](80 + ($x - 80) * $i / 20), [int](150 + ($screen.Height - 151) * $i / 20)); Start-Sleep -Milliseconds 40 }
-  Start-Sleep 1; Write-Host "INFO dock came out while dragging: $([bool](Tile 'Menu Start'))"
-  $r = (Tile 'Điều khiển*').Current.BoundingRectangle; $x = [int]($r.X + $r.Width / 2) # Như người thật: nhắm vào icon đang thấy.
-  [U]::Move($x, $screen.Height - 16); Start-Sleep -Milliseconds 100; [U]::Move($x + 2, $screen.Height - 17); Start-Sleep 1; Write-Host "INFO panel opened while dragging: $(Is-Open)"
-  for ($i = 1; $i -le 10; $i++) { [U]::Move($x, $screen.Height - 16 - 20 * $i); Start-Sleep -Milliseconds 40 }
-  Start-Sleep -Milliseconds 400; [U]::Button($false); Start-Sleep 1; Shot $shot
-  (Test-Path "$data\shortcuts.json") -and (Get-Content "$data\shortcuts.json" -Raw) -like "*$(Split-Path $file -Leaf)*"
-}
-Start-Sleep 3
-Try-Check 'dragging a file onto the dock over an open window' { Drag-ToDock "$dir\bao-cao.txt" 'launch' }
-Leave; Start-Sleep 2
-(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-Try-Check 'dragging a file onto the dock over the desktop' { Drag-ToDock "$dir\hop-dong.txt" 'launch-desktop' }
-Leave; Start-Sleep 2
-Check 'the panel closes after dropping' (-not (Is-Open))
-
-# Nhạc giả qua trình điều khiển media của Windows
-Set-Content "$dir\music.ps1" -Encoding utf8BOM @'
-$null = [Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]
-$p = New-Object Windows.Media.Playback.MediaPlayer
-$p.CommandManager.IsEnabled = $false
-$s = $p.SystemMediaTransportControls
-$s.IsEnabled = $true; $s.IsPlayEnabled = $true; $s.IsPauseEnabled = $true; $s.IsNextEnabled = $true
-$s.DisplayUpdater.Type = 'Music'; $s.DisplayUpdater.MusicProperties.Title = 'Bài hát thử'; $s.DisplayUpdater.MusicProperties.Artist = 'Ca sĩ thử'
-$s.DisplayUpdater.Update()
-$t = New-Object Windows.Media.SystemMediaTransportControlsTimelineProperties
-$t.EndTime = [TimeSpan]::FromMinutes(4); $t.MaxSeekTime = $t.EndTime; $t.Position = [TimeSpan]::FromSeconds(65)
-$s.UpdateTimelineProperties($t); $s.PlaybackStatus = 'Playing'
-# Báo sẵn sàng khi chính Windows đã thấy phiên phát này
-$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
-$type = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]
-$manager = $asTask.MakeGenericMethod($type).Invoke($null, @($type::RequestAsync())).Result
-for ($i = 0; $i -lt 60 -and -not $manager.GetCurrentSession(); $i++) { Start-Sleep -Milliseconds 500 }
-if ($manager.GetCurrentSession()) { Set-Content "$PSScriptRoot\playing" 'x' }
-Start-Sleep 60
-'@
-$music = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\music.ps1" -WindowStyle Hidden -PassThru
-Try-Check 'the music tab shows the playing song' {
-  $clock = [Diagnostics.Stopwatch]::StartNew()
-  while (-not (Test-Path "$dir\playing") -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 250 }
-  Write-Host "INFO player ready: $(Test-Path "$dir\playing") after $([Math]::Round($clock.Elapsed.TotalSeconds, 1))s"
-  Start-Sleep 2; Click-Tile 'Điều khiển*'; Click-On 'MusicTab'; Start-Sleep 1; Shot 'music'
-  (Element 'TitleText').Current.Name -eq 'Bài hát thử'
-}
-Key '{ESC}'
-Stop-Process -Id $music.Id -ErrorAction SilentlyContinue; Leave
+(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; Start-Sleep 1
 
 # App toàn màn hình
 Try-Check 'hides for a full-screen app and comes back' {

@@ -14,20 +14,20 @@
             <GradientStop Color="#80141418" Offset="0.3" />
             <GradientStop Color="#8C101014" Offset="1" />
         </LinearGradientBrush>
-        <!-- Viền kính bắt sáng: rực ở góc trên trái, tắt dần, sáng lại ở góc dưới phải. -->
+        <!-- Viền kính dịu: chỉ sáng nhẹ hơn ở góc trên trái, gần như tan vào nền ở giữa. -->
         <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#E6FFFFFF" Offset="0" />
-            <GradientStop Color="#59FFFFFF" Offset="0.22" />
-            <GradientStop Color="#26FFFFFF" Offset="0.5" />
-            <GradientStop Color="#40FFFFFF" Offset="0.8" />
-            <GradientStop Color="#A6FFFFFF" Offset="1" />
+            <GradientStop Color="#4DFFFFFF" Offset="0" />
+            <GradientStop Color="#2BFFFFFF" Offset="0.25" />
+            <GradientStop Color="#1AFFFFFF" Offset="0.5" />
+            <GradientStop Color="#1FFFFFFF" Offset="0.8" />
+            <GradientStop Color="#33FFFFFF" Offset="1" />
         </LinearGradientBrush>
         <!-- Ánh sáng hắt nhẹ vào trong mép trên của tấm kính. -->
         <LinearGradientBrush x:Key="GlassShine" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#4DFFFFFF" Offset="0" />
-            <GradientStop Color="#0DFFFFFF" Offset="0.25" />
+            <GradientStop Color="#1FFFFFFF" Offset="0" />
+            <GradientStop Color="#0AFFFFFF" Offset="0.3" />
             <GradientStop Color="#00FFFFFF" Offset="0.75" />
-            <GradientStop Color="#1FFFFFFF" Offset="1" />
+            <GradientStop Color="#0AFFFFFF" Offset="1" />
         </LinearGradientBrush>
         <!-- Phông icon có sẵn: Windows 11 dùng Fluent, Windows 10 dùng MDL2. -->
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
