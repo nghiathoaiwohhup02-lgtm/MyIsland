@@ -1,11 +1,12 @@
 using System.Diagnostics;
+using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows;
+using System.Text;
 
 namespace MyIsland;
 
 /// <summary>
-/// Ẩn và hiện taskbar Windows. Chỉ ẩn cửa sổ chứ không đổi thiết lập nào,
+/// Ẩn và hiện taskbar Windows. Không đổi thiết lập nào được Windows lưu lại,
 /// nên khởi động lại Explorer hay máy là taskbar trở về như cũ.
 /// </summary>
 public static class Taskbar
@@ -13,6 +14,10 @@ public static class Taskbar
     public const string GuardArgument = "--taskbar-guard";
     private const int SW_HIDE = 0;
     private const int SW_SHOWNA = 8;
+    private const uint SPI_SETWORKAREA = 0x2F;
+    private const uint ABM_GETSTATE = 4;
+    private const long ABS_AUTOHIDE = 1;
+    private static readonly RateLimiter _limiter = new(max: 6, windowMs: 10_000);
 
     private static IntPtr Handle => FindWindow("Shell_TrayWnd", null);
 
@@ -28,10 +33,57 @@ public static class Taskbar
         if (taskbar != IntPtr.Zero && !IsWindowVisible(taskbar)) ShowWindow(taskbar, SW_SHOWNA);
     }
 
-    /// <summary>Vị trí taskbar theo pixel thật, kể cả khi đang ẩn.</summary>
-    public static Int32Rect? Bounds() =>
-        GetWindowRect(Handle, out RECT r) && r.Right > r.Left && r.Bottom > r.Top
-            ? new Int32Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) : null;
+    /// <summary>
+    /// Cho cửa sổ phóng to dùng cả phần màn hình mà taskbar đang ẩn giữ chỗ.
+    /// Windows không lưu thay đổi này: đăng xuất là hết.
+    /// </summary>
+    public static void FreeSpace()
+    {
+        if (!TryGetScreen(out Rectangle screen, out Rectangle work, out Rectangle bar)) return;
+        Rectangle wider = WorkArea.Without(screen, work, bar);
+        if (wider == work || !_limiter.TryPass(Environment.TickCount64)) return;
+        SetWorkArea(work, wider);
+    }
+
+    /// <summary>Chừa lại chỗ cho taskbar khi nó hiện ra.</summary>
+    public static void ReturnSpace()
+    {
+        var data = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
+        bool autoHides = (SHAppBarMessage(ABM_GETSTATE, ref data).ToInt64() & ABS_AUTOHIDE) != 0;
+        if (autoHides || !TryGetScreen(out Rectangle screen, out Rectangle work, out Rectangle bar)) return;
+        Rectangle smaller = WorkArea.With(screen, work, bar);
+        if (smaller != work) SetWorkArea(work, smaller);
+    }
+
+    /// <summary>Chuột đang ở trên taskbar, hoặc đang mở một menu hay khay của nó.</summary>
+    public static bool IsInUse()
+    {
+        if (GetWindowRect(Handle, out RECT r) && Native.GetCursorPosition() is { } p
+            && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom) return true;
+        var name = new StringBuilder(128);
+        GetClassName(GetForegroundWindow(), name, name.Capacity);
+        return name.ToString() is "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland" or "#32768";
+    }
+
+    private static void SetWorkArea(Rectangle old, Rectangle now)
+    {
+        var rect = new RECT { Left = now.Left, Top = now.Top, Right = now.Right, Bottom = now.Bottom };
+        // Không thông báo cho các app: Explorer nghe thấy sẽ đặt lại giá trị cũ ngay.
+        if (SystemParametersInfo(SPI_SETWORKAREA, 0, ref rect, 0)) AppWindows.FollowWorkArea(old, now);
+    }
+
+    private static bool TryGetScreen(out Rectangle screen, out Rectangle work, out Rectangle bar)
+    {
+        screen = work = bar = default;
+        IntPtr taskbar = Handle;
+        if (taskbar == IntPtr.Zero || !GetWindowRect(taskbar, out RECT r)) return false;
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(MonitorFromWindow(taskbar, 2), ref info)) return false;
+        bar = r.ToRectangle();
+        screen = info.rcMonitor.ToRectangle();
+        work = info.rcWork.ToRectangle();
+        return true;
+    }
 
     /// <summary>Mở tiến trình canh: app bị tắt đột ngột thì nó hiện lại taskbar.</summary>
     public static void StartGuard()
@@ -55,10 +107,34 @@ public static class Taskbar
             // App đã thoát trước khi kịp canh.
         }
         Show();
+        ReturnSpace();
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    private struct RECT
+    {
+        public int Left; public int Top; public int Right; public int Bottom;
+        public readonly Rectangle ToRectangle() => Rectangle.FromLTRB(Left, Top, Right, Bottom);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct APPBARDATA
+    {
+        public int cbSize; public IntPtr hWnd; public uint uCallbackMessage; public uint uEdge; public RECT rc; public IntPtr lParam;
+    }
+
+    [DllImport("shell32.dll")] private static extern IntPtr SHAppBarMessage(uint message, ref APPBARDATA data);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, ref RECT rect, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int maxCount);
 
     [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string className, string? title);

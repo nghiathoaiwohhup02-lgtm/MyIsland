@@ -10,6 +10,7 @@ namespace MyIsland;
 
 public partial class ControlsView : UserControl
 {
+    private const string TrayTarget = "";
     private static readonly (string Glyph, string Name, string Target)[] Shortcuts =
     [
         ("\uE722", "Chụp màn hình", "ms-screenclip:"),
@@ -20,6 +21,7 @@ public partial class ControlsView : UserControl
         ("\uE7F4", "Màn hình", "ms-settings:display"),
         ("\uE9D9", "Task Manager", "taskmgr.exe"),
         ("\uE713", "Cài đặt", "ms-settings:"),
+        ("\uE70E", "Khay hệ thống", TrayTarget),
     ];
 
     private readonly DispatcherTimer _brightnessTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
@@ -42,6 +44,7 @@ public partial class ControlsView : UserControl
 
     /// <summary>Đã mở một công cụ, đảo nên đóng lại.</summary>
     public event Action? Opened;
+    public event Action? TrayRequested;
 
     public void UpdateVolume((float Level, bool Muted)? volume)
     {
@@ -81,6 +84,11 @@ public partial class ControlsView : UserControl
         try
         {
             Opened?.Invoke(); // Đóng trước để đảo không che công cụ chụp màn hình.
+            if (target == TrayTarget)
+            {
+                TrayRequested?.Invoke();
+                return;
+            }
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
         }
         catch (Win32Exception ex)

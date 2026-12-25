@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
-using System.Windows.Media;
 
 namespace MyIsland;
 
@@ -12,13 +11,11 @@ public sealed record DockPin(AppIdentity App, string Name, string Arguments = ""
 public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChanged
 {
     private IReadOnlyList<AppWindow> _windows = [];
-    private bool _isActive;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public AppIdentity App { get; } = app;
     public string Name { get; } = name;
-    public ImageSource? Icon { get; } = app.LoadIcon();
     public string Arguments { get; init; } = "";
     public bool IsPinned { get; set; }
     public bool IsRunning => _windows.Count > 0;
@@ -31,17 +28,6 @@ public sealed class DockItem(AppIdentity app, string name) : INotifyPropertyChan
             bool wasRunning = IsRunning;
             _windows = value;
             if (wasRunning != IsRunning) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsRunning)));
-        }
-    }
-
-    public bool IsActive
-    {
-        get => _isActive;
-        set
-        {
-            if (_isActive == value) return;
-            _isActive = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActive)));
         }
     }
 }
@@ -62,7 +48,7 @@ public sealed class DockItems
 
     public ObservableCollection<DockItem> Items { get; } = [];
 
-    public void Refresh(IntPtr foreground)
+    public void Refresh()
     {
         var running = AppWindows.GetAll().GroupBy(w => w.App).ToDictionary(g => g.Key, g => (IReadOnlyList<AppWindow>)[.. g]);
         for (int i = Items.Count - 1; i >= 0; i--)
@@ -70,11 +56,10 @@ public sealed class DockItems
             DockItem item = Items[i];
             // Lối tắt có tham số (như web app của Chrome) không phân biệt được với chính Chrome.
             item.Windows = item.Arguments.Length == 0 && running.Remove(item.App, out var windows) ? windows : [];
-            item.IsActive = item.Windows.Any(w => w.Handle == foreground);
             if (!item.IsPinned && !item.IsRunning) Items.RemoveAt(i);
         }
         foreach (var (app, windows) in running)
-            Items.Add(new DockItem(app, app.LoadName()) { Windows = windows, IsActive = windows.Any(w => w.Handle == foreground) });
+            Items.Add(new DockItem(app, app.LoadName()) { Windows = windows });
     }
 
     public void SetPinned(DockItem item, bool pinned)
@@ -86,16 +71,18 @@ public sealed class DockItems
         Save();
     }
 
-    /// <summary>Kéo <paramref name="item"/> tới chỗ của <paramref name="target"/>; kéo vào vùng ghim thì được ghim.</summary>
+    /// <summary>
+    /// Đưa <paramref name="item"/> tới chỗ của <paramref name="target"/>; vào vùng ghim thì được ghim.
+    /// Gọi <see cref="Save"/> khi kéo xong.
+    /// </summary>
     public void Move(DockItem item, DockItem target)
     {
         if (item == target) return;
         if (target.IsPinned) item.IsPinned = true;
         Items.Move(Items.IndexOf(item), Items.IndexOf(target));
-        Save();
     }
 
-    private void Save() =>
+    public void Save() =>
         Storage.TrySave(FileName, Items.Where(i => i.IsPinned).Select(i => new DockPin(i.App, i.Name, i.Arguments)).ToList());
 
     // Lần đầu bật dock: lấy các app đang ghim trên taskbar (chỉ đọc, không sửa gì ở đó).

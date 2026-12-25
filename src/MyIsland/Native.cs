@@ -200,15 +200,20 @@ internal static class Native
     }
 
     /// <summary>Icon của ứng dụng trong thư mục ảo AppsFolder (kể cả app từ Store).</summary>
-    public static ImageSource? GetAppIcon(string appId)
+    public static ImageSource? GetAppIcon(string appId) => GetIcon(@"shell:AppsFolder\" + appId, 32);
+
+    /// <summary>Icon cỡ lớn của file hoặc ứng dụng.</summary>
+    public static ImageSource? GetLargeIcon(string path) => GetIcon(path, 256);
+
+    private static BitmapSource? GetIcon(string path, int size)
     {
         Guid id = typeof(IShellItemImageFactory).GUID;
-        if (SHCreateItemFromParsingName(@"shell:AppsFolder\" + appId, IntPtr.Zero, ref id, out IShellItemImageFactory? item) != 0
+        if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out IShellItemImageFactory? item) != 0
             || item is null) return null;
         try
         {
             const int iconOnly = 4;
-            if (item.GetImage(new SIZE { Width = 32, Height = 32 }, iconOnly, out IntPtr bitmap) != 0) return null;
+            if (item.GetImage(new SIZE { Width = size, Height = size }, iconOnly, out IntPtr bitmap) != 0) return null;
             try
             {
                 return ToImageWithAlpha(bitmap);

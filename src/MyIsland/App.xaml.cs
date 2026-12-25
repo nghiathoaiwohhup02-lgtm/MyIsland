@@ -10,8 +10,10 @@ public partial class App : Application
     private readonly DispatcherTimer _updateTimer = new();
     private Mutex? _singleInstance;
     private Forms.NotifyIcon? _tray;
-    private IslandWindow? _island;
+    private PanelWindow? _panel;
     private DockWindow? _dock;
+    private ToastWindow? _toast;
+    private Forms.ToolStripMenuItem? _capturesMenu;
     private Forms.ToolStripMenuItem? _dockMenu;
     private Forms.ToolStripMenuItem? _updateMenu;
     private Version? _announced;
@@ -60,32 +62,56 @@ public partial class App : Application
             return;
         }
 
-        _island = new IslandWindow();
-        _island.Show();
+        _panel = new PanelWindow { DockTop = DockTop };
+        _toast = new ToastWindow { DockTop = DockTop, VisibleInCaptures = _panel.VisibleInCaptures };
+        _panel.Notified += (glyph, text) => ShowToast(glyph, text, seconds: 10);
+        _panel.UpdateRequested += ApplyUpdate;
+        _panel.TrayRequested += () => _dock?.ShowTaskbar();
+        bool hotKeyReady = _panel.Start();
         CreateTrayIcon();
-        _island.UseDock ??= MessageBox.Show(
-            "Dùng dock kính mờ thay taskbar Windows?\n\nTaskbar chỉ được ẩn đi, và hiện lại khi bạn tắt dock hoặc thoát MyIsland. "
+        _panel.UseDock ??= MessageBox.Show(
+            "Dùng dock kiểu Mac thay taskbar Windows?\n\nTaskbar chỉ được ẩn đi, và hiện lại khi bạn tắt dock hoặc thoát MyIsland. "
             + "Bạn đổi lại lúc nào cũng được ở menu chuột phải của dock.",
             "MyIsland", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-        SetDock(_island.UseDock.Value);
+        SetDock(_panel.UseDock.Value);
+        ShowToast("\uE73E", hotKeyReady ? $"MyIsland {Version} đã sẵn sàng" : $"MyIsland {Version}, Alt+Space đang bận", seconds: 5);
         if (Installer.IsRunningInstalled) StartUpdateChecks();
     }
 
-    private void SetDock(bool enabled)
+    private double DockTop() => _dock?.BarTop ?? SystemParameters.WorkArea.Bottom;
+
+    public void ShowToast(string glyph, string text, double seconds = 4, Action? clicked = null) =>
+        _toast?.Show(glyph, text, seconds, clicked);
+
+    public void SetVisibleInCaptures(bool visible)
     {
-        if (_island!.UseDock != enabled) _island.UseDock = enabled;
+        _panel!.VisibleInCaptures = _toast!.VisibleInCaptures = _capturesMenu!.Checked = visible;
+        if (_dock is not null) _dock.VisibleInCaptures = visible;
+    }
+
+    public void ApplyUpdate()
+    {
+        ShowToast("\uE896", "Đang cập nhật MyIsland...", seconds: 20);
+        _updater.Apply();
+    }
+
+    public void SetDock(bool enabled)
+    {
+        if (_panel!.UseDock != enabled) _panel.UseDock = enabled;
         _dockMenu!.Checked = enabled;
         if (enabled == _dock is not null) return;
         if (enabled)
         {
-            _dock = new DockWindow(_island);
-            _dock.TurnOffRequested += () => SetDock(false);
+            _dock = new DockWindow(_panel);
             _dock.Show();
+            if (_updater.ReadyVersion is { } version) _dock.ShowUpdate(version.ToString());
         }
         else
         {
-            _dock!.Close();
+            DockWindow closing = _dock!;
             _dock = null;
+            closing.Close();
+            ShowToast("\uE946", "Đã trả lại taskbar. Mở MyIsland bằng Alt+Space hoặc biểu tượng ở khay hệ thống", seconds: 8);
         }
     }
 
@@ -126,28 +152,30 @@ public partial class App : Application
     {
         if (_updater.ReadyVersion is not { } version || version == _announced) return;
         _announced = version;
-        _island!.ShowUpdate(version.ToString());
+        _panel!.ShowUpdate(version.ToString());
+        _dock?.ShowUpdate(version.ToString());
+        ShowToast("\uE896", $"Có bản MyIsland {version}. Bấm vào đây để cập nhật", seconds: 15, ApplyUpdate);
         _updateMenu!.Text = $"Cập nhật lên {version}";
         _tray!.ShowBalloonTip(10_000, $"Có bản MyIsland {version}",
             "Bấm vào đây để cập nhật. Dữ liệu của bạn được giữ nguyên.", Forms.ToolTipIcon.Info);
     }
 
-    private async Task CheckForUpdateNowAsync()
+    public async Task CheckForUpdateNowAsync()
     {
         if (_updater.ReadyVersion is not null)
         {
-            _updater.Apply();
+            ApplyUpdate();
             return;
         }
         if (!Installer.IsRunningInstalled)
         {
-            _island?.ShowMessage("Cần cài app thì mới tự cập nhật được");
+            ShowToast("\uE946", "Cần cài app thì mới tự cập nhật được");
             return;
         }
-        _island?.ShowMessage("Đang tìm bản mới...");
+        ShowToast("\uE946", "Đang tìm bản mới...");
         UpdateResult result = await _updater.CheckAsync();
         if (result == UpdateResult.Ready) AnnounceUpdate();
-        else _island?.ShowMessage(result switch
+        else ShowToast("\uE946", result switch
         {
             UpdateResult.UpToDate => $"Đang dùng bản mới nhất ({Version})",
             UpdateResult.NoRelease => "Chưa có bản phát hành công khai",
@@ -159,25 +187,16 @@ public partial class App : Application
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(new Forms.ToolStripMenuItem($"MyIsland {Version}") { Enabled = false });
-        menu.Items.Add("Ẩn/hiện đảo", null, (_, _) => _island?.ToggleUserHidden());
-        var captures = new Forms.ToolStripMenuItem("Hiện đảo trong ảnh chụp màn hình")
-        {
-            CheckOnClick = true,
-            Checked = _island!.VisibleInCaptures,
-        };
-        captures.CheckedChanged += (_, _) =>
-        {
-            _island!.VisibleInCaptures = captures.Checked;
-            if (_dock is not null) _dock.VisibleInCaptures = captures.Checked;
-        };
-        menu.Items.Add(captures);
+        menu.Items.Add("Mở MyIsland", null, (_, _) => _panel?.Open(PanelTab.Search));
+        _capturesMenu = new Forms.ToolStripMenuItem("Hiện dock trong ảnh chụp màn hình") { Checked = _panel!.VisibleInCaptures };
+        _capturesMenu.Click += (_, _) => SetVisibleInCaptures(!_panel!.VisibleInCaptures);
+        menu.Items.Add(_capturesMenu);
         _dockMenu = new Forms.ToolStripMenuItem("Dùng dock thay taskbar");
         _dockMenu.Click += (_, _) => SetDock(_dock is null);
         menu.Items.Add(_dockMenu);
         _updateMenu = new Forms.ToolStripMenuItem("Kiểm tra bản mới");
         _updateMenu.Click += async (_, _) => await CheckForUpdateNowAsync();
         menu.Items.Add(_updateMenu);
-        _island.UpdateRequested += _updater.Apply;
         if (Installer.IsRunningInstalled) menu.Items.Add("Gỡ cài đặt...", null, (_, _) => Uninstall());
         menu.Items.Add("Thoát", null, (_, _) => Shutdown());
 
@@ -188,28 +207,32 @@ public partial class App : Application
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _tray.BalloonTipClicked += (_, _) => _updater.Apply();
-        _tray.DoubleClick += (_, _) => _island?.ToggleUserHidden();
+        _tray.BalloonTipClicked += (_, _) => ApplyUpdate();
+        _tray.DoubleClick += (_, _) => _panel?.Open(PanelTab.Search);
     }
 
-    private void Uninstall()
+    public void Uninstall()
     {
         if (Installer.ConfirmUninstall() is not { } deleteData) return;
-        _island!.SaveNotes();
+        _panel!.SaveNotes();
         Installer.Uninstall(deleteData);
         Shutdown();
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        _island?.SaveNotes();
+        _panel?.SaveNotes();
         base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _island?.SaveNotes();
-        if (_dock is not null) Taskbar.Show();
+        _panel?.SaveNotes();
+        if (_dock is not null)
+        {
+            Taskbar.Show();
+            Taskbar.ReturnSpace();
+        }
         _tray?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);

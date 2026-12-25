@@ -9,7 +9,7 @@ namespace MyIsland;
 /// <summary>Một ứng dụng: file .exe, hoặc mã ứng dụng nếu là app dạng gói (từ Store).</summary>
 public sealed record AppIdentity(string Target, bool IsPackaged)
 {
-    public ImageSource? LoadIcon() => IsPackaged ? Native.GetAppIcon(Target) : Native.GetShellIcon(Target, isUrl: false);
+    public ImageSource? LoadIcon() => Native.GetLargeIcon(IsPackaged ? @"shell:AppsFolder\" + Target : Target);
 
     public string LoadName()
     {
@@ -76,6 +76,54 @@ public static class AppWindows
         }, IntPtr.Zero);
         foreach (var key in Known.Keys.Where(k => !seen.Contains(k)).ToList()) Known.Remove(key);
         return windows;
+    }
+
+    /// <summary>
+    /// Có cửa sổ phóng to, hoặc xếp sát mép dưới, trên màn hình chính không. Cửa sổ nằm sau màn hình nền
+    /// (sau khi nhấn Win+D) không tính.
+    /// </summary>
+    public static bool IsBottomCovered()
+    {
+        System.Drawing.Rectangle screen = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        bool covered = false;
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+            var name = new StringBuilder(64);
+            GetClassName(hwnd, name, name.Capacity);
+            if (name.ToString() is "Progman" or "WorkerW") return false;
+            if (!BelongsOnTaskbar(hwnd) || !GetWindowRect(hwnd, out RECT r)) return true;
+            int middle = (r.Left + r.Right) / 2;
+            bool onScreen = middle >= screen.Left && middle < screen.Right && r.Top < screen.Bottom && r.Bottom > screen.Top;
+            covered = onScreen && (IsZoomed(hwnd) || (r.Bottom >= screen.Bottom - 2 && r.Top < screen.Bottom - 200));
+            return !covered;
+        }, IntPtr.Zero);
+        return covered;
+    }
+
+    /// <summary>
+    /// Vùng dành cho cửa sổ phóng to vừa đổi mép: dời theo các cửa sổ đang nằm sát mép cũ,
+    /// vì Windows không tự làm việc này.
+    /// </summary>
+    public static void FollowWorkArea(System.Drawing.Rectangle old, System.Drawing.Rectangle now)
+    {
+        const int frame = 24; // Viền cửa sổ phóng to thò ra ngoài vùng làm việc vài pixel.
+        EnumWindows((hwnd, _) =>
+        {
+            if (!BelongsOnTaskbar(hwnd) || IsIconic(hwnd) || !GetWindowRect(hwnd, out RECT r)) return true;
+            int middleX = (r.Left + r.Right) / 2, middleY = (r.Top + r.Bottom) / 2;
+            if (!old.Contains(middleX, middleY)) return true;
+            bool touchesBottom = Math.Abs(r.Bottom - old.Bottom) <= 8, tall = r.Top <= old.Top + old.Height / 2 + 8;
+            if (!IsZoomed(hwnd) && !(touchesBottom && tall)) return true;
+
+            int left = Follow(r.Left, old.Left, now.Left), top = Follow(r.Top, old.Top, now.Top);
+            int right = Follow(r.Right, old.Right, now.Right), bottom = Follow(r.Bottom, old.Bottom, now.Bottom);
+            const uint noZOrder = 4, noActivate = 0x10, async = 0x4000;
+            SetWindowPos(hwnd, IntPtr.Zero, left, top, right - left, bottom - top, noZOrder | noActivate | async);
+            return true;
+        }, IntPtr.Zero);
+
+        static int Follow(int edge, int was, int now) => Math.Abs(edge - was) <= frame ? edge + now - was : edge;
     }
 
     public static void Activate(IntPtr hwnd)
@@ -148,6 +196,9 @@ public static class AppWindows
         return title.ToString();
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
     private delegate bool EnumWindowsCallback(IntPtr hwnd, IntPtr parameter);
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -171,6 +222,12 @@ public static class AppWindows
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int maxCount);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hwnd, int command);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
