@@ -1,0 +1,41 @@
+<Window x:Class="MyIsland.IslandWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MyIsland"
+        Title="MyIsland" Width="520" Height="230"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        FontFamily="Segoe UI" UseLayoutRounding="True">
+    <Border x:Name="Island" Width="190" Height="32" CornerRadius="0,0,16,16" ClipToBounds="True"
+            HorizontalAlignment="Center" VerticalAlignment="Top"
+            Background="{StaticResource IslandBackground}" AllowDrop="True"
+            MouseEnter="OnIslandMouseEnter" DragEnter="OnIslandDragOver"
+            DragOver="OnIslandDragOver" Drop="OnIslandDrop">
+        <Grid>
+            <StackPanel x:Name="Compact" Orientation="Horizontal"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="ClockText" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{StaticResource PrimaryText}" />
+                <TextBlock x:Name="NowPlayingText" FontSize="12" Margin="8,0,0,0" MaxWidth="120"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{StaticResource SecondaryText}" Visibility="Collapsed" />
+            </StackPanel>
+            <DockPanel x:Name="Expanded" Width="448" Height="186" Margin="0,8,0,0"
+                       HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="Collapsed">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <RadioButton x:Name="MusicTab" Style="{StaticResource TabButton}" Tag="&#xE8D6;"
+                                 Content="Nhạc" Checked="OnTabChecked" />
+                    <RadioButton x:Name="LaunchTab" Style="{StaticResource TabButton}" Tag="&#xE8A7;"
+                                 Content="Mở nhanh" Checked="OnTabChecked" />
+                    <RadioButton x:Name="NotesTab" Style="{StaticResource TabButton}" Tag="&#xE70B;"
+                                 Content="Ghi chú" Checked="OnTabChecked" />
+                </StackPanel>
+                <Grid>
+                    <local:MusicView x:Name="Music" />
+                    <local:LaunchView x:Name="Launch" />
+                    <local:NotesView x:Name="Notes" />
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </Border>
+</Window>

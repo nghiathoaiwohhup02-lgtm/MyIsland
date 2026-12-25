@@ -1,0 +1,14 @@
+<UserControl x:Class="MyIsland.NotesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" FontSize="11" Margin="4,4,0,0"
+                   Text="Tự lưu khi gõ, Esc để đóng" Foreground="{StaticResource SecondaryText}" />
+        <Border Background="{StaticResource HoverFill}" CornerRadius="8" Padding="6">
+            <TextBox x:Name="Editor" AcceptsReturn="True" TextWrapping="Wrap" FontSize="13"
+                     VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
+                     Foreground="{StaticResource PrimaryText}" CaretBrush="{StaticResource PrimaryText}"
+                     PreviewMouseLeftButtonDown="OnEditorMouseDown" TextChanged="OnTextChanged" />
+        </Border>
+    </DockPanel>
+</UserControl>
