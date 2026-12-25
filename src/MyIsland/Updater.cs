@@ -33,7 +33,7 @@ public sealed class Updater
     }
 
     public TimeSpan FirstCheck { get; } = TimeSpan.FromSeconds(30);
-    public static TimeSpan Interval { get; } = TimeSpan.FromMinutes(30);
+    public static TimeSpan Interval { get; } = TimeSpan.FromMinutes(10);
 
     private static HttpClient CreateClient()
     {
@@ -41,6 +41,9 @@ public sealed class Updater
         client.DefaultRequestHeaders.UserAgent.ParseAdd("MyIsland");
         return client;
     }
+
+    /// <summary>Đã thấy bản mới và bắt đầu tải.</summary>
+    public event Action<Version>? Downloading;
 
     /// <summary>Tải sẵn bản mới nếu có. <see cref="UpdateResult.Ready"/> nghĩa là gọi được <see cref="Apply"/>.</summary>
     public async Task<UpdateResult> CheckAsync()
@@ -56,6 +59,7 @@ public sealed class Updater
 
             if (version != ReadyVersion)
             {
+                Downloading?.Invoke(version);
                 _readyFile = await DownloadAsync(version, asset);
                 ReadyVersion = version;
             }

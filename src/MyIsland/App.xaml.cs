@@ -183,7 +183,10 @@ public partial class App : Application
             return;
         }
         ShowToast("\uE946", "Đang tìm bản mới...");
+        void Report(Version version) => ShowToast("\uE896", $"Đang tải MyIsland {version}, xong sẽ báo...", seconds: 120);
+        _updater.Downloading += Report;
         UpdateResult result = await _updater.CheckAsync();
+        _updater.Downloading -= Report;
         if (result == UpdateResult.Ready) AnnounceUpdate();
         else ShowToast("\uE946", result switch
         {

@@ -47,7 +47,7 @@ Cần Windows 10 bản 2004 trở lên để có kính mờ; bản cũ hơn (t�
 
 - **Cài:** tải `MyIsland.exe` ở trang **Releases**, chạy rồi chọn *Có*. Chỉ cần làm một lần.
   App nằm ở `%LOCALAPPDATA%\Programs\MyIsland`, không cần quyền quản trị.
-- **Cập nhật:** bản đã cài kiểm tra GitHub Releases mỗi 30 phút. Có bản mới thì app tải sẵn, đối chiếu mã SHA-256 rồi báo;
+- **Cập nhật:** bản đã cài kiểm tra GitHub Releases mỗi 10 phút. Có bản mới thì app tải sẵn, đối chiếu mã SHA-256 rồi báo;
   bấm vào thông báo hoặc icon *Cập nhật* trên dock là xong. Việc này chỉ chạy được khi repo công khai.
   Mở một bản mới bằng tay cũng tự thay bản đang chạy.
 - **Gỡ:** Cài đặt Windows → Ứng dụng → MyIsland, hoặc *Gỡ cài đặt...* ở menu chuột phải của dock. App hỏi bạn muốn giữ hay xóa dữ liệu đã lưu.
