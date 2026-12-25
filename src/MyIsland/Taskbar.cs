@@ -34,13 +34,28 @@ public static class Taskbar
     public static void Hide()
     {
         foreach (IntPtr bar in All())
+        {
+            // Windows đôi khi tự hiện lại taskbar (mở Start, mở biểu tượng ẩn); trong suốt sẵn thì không ai thấy nó nháy lên.
+            Native.SetOpacity(bar, 0);
             if (IsWindowVisible(bar)) ShowWindow(bar, SW_HIDE);
+        }
+    }
+
+    /// <summary>Cho taskbar chính "hiện" với Windows để bấm được các nút của nó, nhưng vẫn trong suốt.</summary>
+    public static void ShowUnseen()
+    {
+        Native.SetOpacity(Main, 0);
+        ShowWindow(Main, SW_SHOWNA);
     }
 
     public static void Show(bool mainOnly = false)
     {
         foreach (IntPtr bar in mainOnly ? [Main] : All())
-            if (bar != IntPtr.Zero && !IsWindowVisible(bar)) ShowWindow(bar, SW_SHOWNA);
+        {
+            if (bar == IntPtr.Zero) continue;
+            Native.SetOpacity(bar, 255);
+            if (!IsWindowVisible(bar)) ShowWindow(bar, SW_SHOWNA);
+        }
     }
 
     /// <summary>

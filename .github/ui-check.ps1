@@ -271,6 +271,33 @@ $icon = New-Object System.Windows.Forms.NotifyIcon -Property @{ Icon = [System.D
 '@
 $trayApp = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"$dir\tray.ps1" -WindowStyle Hidden -PassThru; Start-Sleep 5
 $flyoutClass = 'TopLevelWindowForOverflowXamlIsland'
+# Soi góc phải dưới liên tục trong lúc mở, để bắt taskbar hoặc bảng nháy lên dù chỉ vài mili giây
+$watch = {
+  param($x, $y, $seconds)
+  Add-Type -AssemblyName System.Drawing
+  $b = New-Object System.Drawing.Bitmap 2, 1; $g = [System.Drawing.Graphics]::FromImage($b); $clock = [Diagnostics.Stopwatch]::StartNew()
+  $base = $null; $frames = 0; $bar = 0; $jump = 0
+  while ($clock.Elapsed.TotalSeconds -lt $seconds) {
+    $g.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size 1, 1)); $g.CopyFromScreen($x - 230, $y - 60, 1, 0, (New-Object System.Drawing.Size 1, 1))
+    $now = $b.GetPixel(0, 0).ToArgb(), $b.GetPixel(1, 0).ToArgb(); if (-not $base) { $base = $now }
+    $frames++; if ($now[0] -ne $base[0]) { $bar++ }; if ($now[1] -ne $base[1]) { $jump++ }
+  }
+  "$frames frames, taskbar seen in $bar, flyout seen in the corner in $jump"
+}
+function Watch-Corner([scriptblock]$during, $seconds) {
+  $w = [powershell]::Create().AddScript($watch).AddArgument($screen.Width - 20).AddArgument($screen.Height - 20).AddArgument($seconds)
+  $run = $w.BeginInvoke(); Start-Sleep -Milliseconds 400; & $during; $w.EndInvoke($run)[0]
+}
+Click-Tile 'Biểu tượng ẩn'; Start-Sleep 1; [U]::Move(300, 100); [U]::Button($true); [U]::Button($false); Start-Sleep 1 # Lần đầu Windows mới tạo bảng
+Try-Check 'nothing flashes while the hidden icons open' {
+  Show-Dock; Hover-Tile 'Biểu tượng ẩn'
+  $seen = Watch-Corner { [U]::Button($true); [U]::Button($false); Start-Sleep 1 } 2.5; Write-Host "INFO opening: $seen"
+  [U]::Move(300, 100); [U]::Button($true); [U]::Button($false); Start-Sleep 1; $seen -match 'seen in 0, .* in 0$'
+}
+Try-Check 'nothing flashes while the Start menu opens' {
+  Hover-Tile 'Menu Start'; $seen = Watch-Corner { [U]::Button($true); [U]::Button($false); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{ESC}') } 4; Write-Host "INFO Start menu: $seen"
+  Leave; $seen -match 'taskbar seen in 0,'
+}
 Try-Check 'the hidden icons open above the dock' {
   Click-Tile 'Biểu tượng ẩn'; Start-Sleep 1.5; Shot 'tray-open'; $script:flyout = [U]::FindClass($flyoutClass)
   Write-Host "INFO flyout visible $([U]::IsWindowVisible($flyout)), bottom $([U]::Bottom($flyout)), taskbar $([U]::IsWindowVisible($taskbar)), dock out $([bool](Tile 'Menu Start'))"
@@ -296,6 +323,8 @@ Check 'still running at the end' (-not $app.HasExited)
 Write-Host "INFO cpu $([Math]::Round($app.TotalProcessorTime.TotalSeconds, 1))s in $([Math]::Round(((Get-Date) - $app.StartTime).TotalSeconds))s, memory $([Math]::Round($app.WorkingSet64 / 1MB)) MB"
 Stop-Process -Id $app.Id -Force; Start-Sleep 3
 Check 'taskbar returns even if the app is killed' ([U]::IsWindowVisible($taskbar))
+$corner = Pixel ($screen.Width - 20) ($screen.Height - 20); [U]::ShowWindow($taskbar, 0) | Out-Null; Start-Sleep -Milliseconds 500
+Check 'the returned taskbar can really be seen' ((Pixel ($screen.Width - 20) ($screen.Height - 20)) -ne $corner); [U]::ShowWindow($taskbar, 8) | Out-Null
 Check 'its screen space returns too' ([U]::WorkBottom() -eq $reserved)
 Check 'the guard exits too' (-not (Get-Process MyIsland -ErrorAction SilentlyContinue))
 $app.Refresh()
