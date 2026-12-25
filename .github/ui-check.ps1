@@ -280,10 +280,10 @@ Try-Check 'an app can be quit from there' {
   $all = [System.Windows.Automation.AutomationElement]::FromHandle($flyout).FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
   $item = $all | Where-Object { $_.Current.Name -like '*TrayTest*' -and $_.Current.BoundingRectangle.Width -gt 0 } | Select-Object -First 1
   $r = $item.Current.BoundingRectangle; [U]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Milliseconds 500; [U]::RightClick(); Start-Sleep 1; Shot 'tray-menu'
-  $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Quit TrayTest'
-  $quit = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c).Current.BoundingRectangle
-  [U]::Move([int]($quit.X + 20), [int]($quit.Y + $quit.Height / 2)); Start-Sleep -Milliseconds 200; [U]::Button($true); [U]::Button($false)
-  $trayApp.WaitForExit(5000)
+  # Menu bung về phía trên bên trái con trỏ; nhắm thẳng vào đó, vì dò cả màn hình quá lâu làm menu tự đóng
+  $x = [int]($r.X + $r.Width / 2) - 50; $y = [int]($r.Y + $r.Height / 2) - 12
+  [U]::Move($x, $y); Start-Sleep -Milliseconds 300; Write-Host "INFO under the pointer: $([U]::ClassAt($x, $y))"; [U]::Button($true); Start-Sleep -Milliseconds 60; [U]::Button($false)
+  $gone = $trayApp.WaitForExit(5000); Write-Host "INFO tray app gone $gone"; if (-not $gone) { Shot 'tray-stuck' }; $gone
 }
 Try-Check 'clicking elsewhere closes the hidden icons' {
   if (-not [U]::IsWindowVisible($flyout)) { Click-Tile 'Biểu tượng ẩn'; Start-Sleep 1 }; $open = [U]::IsWindowVisible($flyout)
