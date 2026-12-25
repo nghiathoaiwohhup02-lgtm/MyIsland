@@ -19,6 +19,11 @@ Icon là icon mặc định của Windows. Dữ liệu và `log.txt` nằm ở `
 
 ## Chạy
 
+Tải bản build sẵn: tab **Actions** → lần build mới nhất → **Artifacts** → `MyIsland-win-x64`,
+giải nén rồi chạy `MyIsland.exe` (đã kèm .NET).
+
+Tự build:
+
 Cần Windows 10 bản 1809 trở lên và .NET 10 SDK.
 
 ```powershell
